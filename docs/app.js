@@ -5,7 +5,7 @@ const DEFAULT_RPC = "https://rpc.onyx.testnets.gno.land:443";
 const CHAIN_ID = "onyx-1";
 
 let wasmReady = false;
-let adenaAccount = null;
+let adenaIntegration = null;
 let lastScanData = null;
 let registryAttestations = [];
 let activeScenarioIdx = 0;
@@ -289,67 +289,79 @@ function runWASMAnalyze(target, chainId, filesMap) {
 }
 
 // --- Adena Wallet Integration ---
-async function connectAdena() {
-  if (!window.adena) {
-    $("walletStatus").innerHTML = `Adena Wallet extension not detected — install at <a href="https://adena.app" target="_blank" rel="noopener">adena.app</a> or use the copyable <code>gnokey</code> commands below.`;
-    return null;
+function renderWalletState(state) {
+  const button = $("connectAdenaBtn");
+  const status = $("walletStatus");
+  if (!state.providerAvailable) {
+    button.textContent = "Connect Adena Wallet";
+    status.innerHTML = `Adena Wallet extension not detected — install at <a href="https://adena.app" target="_blank" rel="noopener">adena.app</a> or use the copyable <code>gnokey</code> commands below.`;
+    return;
   }
+  if (state.status === "connecting") {
+    button.textContent = "Connecting…";
+    status.textContent = "Connecting to Adena…";
+    return;
+  }
+  if (state.status === "error") {
+    button.textContent = "Connect Adena Wallet";
+    status.textContent = `Adena connect error: ${state.error || "Connection failed."}`;
+    return;
+  }
+  if (!state.account || !state.network) {
+    button.textContent = "Connect Adena Wallet";
+    status.textContent = "Adena: not connected";
+    return;
+  }
+
+  const shortAddr = `${state.account.address.slice(0, 10)}…${state.account.address.slice(-6)}`;
+  button.textContent = `Adena: ${shortAddr}`;
+  status.innerHTML =
+    `Connected <code>${esc(state.account.address)}</code> · Balance: <code>${esc(state.account.coins || "0ugnot")}</code> · Chain: <code>${esc(state.network.chainId || "unknown")}</code>` +
+    (state.networkCorrect
+      ? ` <span style="color:var(--accent)">(${esc(CHAIN_ID)} ✓)</span>`
+      : ` <a href="#" id="switchOnyxLink">(Switch to ${esc(CHAIN_ID)})</a>`);
+
+  const switchLink = $("switchOnyxLink");
+  if (switchLink) {
+    switchLink.addEventListener("click", async (e) => {
+      e.preventDefault();
+      try {
+        await adenaIntegration.switchNetwork();
+      } catch (err) {
+        alert(`SwitchNetwork failed: ${err.message || err}`);
+      }
+    });
+  }
+}
+
+function ensureAdenaIntegration() {
+  if (!adenaIntegration) {
+    adenaIntegration = AdenaIntegration.create({
+      provider: window.adena || null,
+      appName: "GnoSentinel",
+      chainId: CHAIN_ID,
+      rpcUrl: DEFAULT_RPC,
+      pkgPath: IRONCLAD_REALM,
+      onStateChange: renderWalletState,
+    });
+  } else {
+    adenaIntegration.setProvider(window.adena || null);
+  }
+  return adenaIntegration;
+}
+
+async function connectAdena() {
+  const integration = ensureAdenaIntegration();
   try {
-    await window.adena.AddEstablish("Ironclad Security Suite");
-    const acc = await window.adena.GetAccount();
-    if (acc?.status !== "success" || !acc?.data?.address) {
-      throw new Error(acc?.message || "Failed to read Adena account");
-    }
-    adenaAccount = acc.data;
-    const chainOk = adenaAccount.chainId === CHAIN_ID;
-    const shortAddr = `${adenaAccount.address.slice(0, 10)}…${adenaAccount.address.slice(-6)}`;
-    $("connectAdenaBtn").textContent = `Adena: ${shortAddr}`;
-    $("walletStatus").innerHTML = `Connected <code>${esc(adenaAccount.address)}</code> · Balance: <code>${esc(adenaAccount.coins || "0ugnot")}</code> · Chain: <code>${esc(adenaAccount.chainId || "unknown")}</code>` +
-      (chainOk ? ` <span style="color:var(--accent)">(onyx-1 ✓)</span>` : ` <a href="#" id="switchOnyxLink">(Switch to onyx-1)</a>`);
-    if (!chainOk && $("switchOnyxLink")) {
-      $("switchOnyxLink").addEventListener("click", async (e) => {
-        e.preventDefault();
-        try {
-          await window.adena.SwitchNetwork(CHAIN_ID);
-          await connectAdena();
-        } catch (err) {
-          alert(`SwitchNetwork failed: ${err.message || err}`);
-        }
-      });
-    }
-    return adenaAccount;
+    return await integration.connect();
   } catch (err) {
-    $("walletStatus").textContent = `Adena connect error: ${err.message || err}`;
     return null;
   }
 }
 
 async function adenaCall(funcName, args, memo) {
-  if (!adenaAccount) {
-    const acc = await connectAdena();
-    if (!acc) throw new Error("Connect Adena Wallet first (https://adena.app).");
-  }
-  const resp = await window.adena.DoContract({
-    messages: [
-      {
-        type: "/vm.m_call",
-        value: {
-          caller: adenaAccount.address,
-          send: "",
-          pkg_path: IRONCLAD_REALM,
-          func: funcName,
-          args: args.map((a) => String(a)),
-        },
-      },
-    ],
-    gasFee: 1000000,
-    gasWanted: 35000000,
-    memo: memo || `Ironclad ${funcName}`,
-  });
-  if (resp?.status !== "success") {
-    throw new Error(resp?.message || JSON.stringify(resp));
-  }
-  return resp;
+  const integration = ensureAdenaIntegration();
+  return integration.callContract(funcName, args, memo);
 }
 
 // --- Tab Switching ---
