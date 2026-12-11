@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
 func main() {
@@ -42,6 +43,7 @@ func runScan(args []string) {
 	chainID := fs.String("chain-id", "onyx-1", "Chain ID for attestation digest calculation")
 	attestRealm := fs.String("attest-realm", "", "Optional Ironclad realm path to print gnokey PublishAttestation command")
 	failOnHigh := fs.Bool("fail-on-high", false, "Exit with code 2 if any CRITICAL or HIGH findings exist")
+	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	_ = fs.Parse(args)
 
 	if fs.NArg() < 1 {
@@ -53,7 +55,11 @@ func runScan(args []string) {
 	var rep analyzer.Report
 	var err error
 	if *remote != "" {
-		files, ferr := analyzer.FetchRemotePackage(context.Background(), *remote, target)
+		policy := rpcpolicy.DefaultPolicy()
+		if *allowLoopback {
+			policy = rpcpolicy.LocalDevelopmentPolicy()
+		}
+		files, ferr := analyzer.FetchRemotePackageWithPolicy(context.Background(), *remote, target, policy)
 		if ferr != nil {
 			fmt.Fprintf(os.Stderr, "remote fetch failed: %v\n", ferr)
 			os.Exit(1)

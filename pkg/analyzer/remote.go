@@ -6,11 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
+
+	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
 type abciResp struct {
@@ -25,10 +25,10 @@ type abciResp struct {
 	} `json:"result"`
 }
 
-func abciQuery(ctx context.Context, rpcURL, path, data string) (string, error) {
+func abciQuery(ctx context.Context, rpcClient *rpcpolicy.Client, path, data string) (string, error) {
 	u := fmt.Sprintf(
 		"%s/abci_query?path=%s&data=0x%s",
-		strings.TrimRight(rpcURL, "/"),
+		strings.TrimRight(rpcClient.BaseURL(), "/"),
 		url.QueryEscape(`"`+path+`"`),
 		hex.EncodeToString([]byte(data)),
 	)
@@ -36,33 +36,28 @@ func abciQuery(ctx context.Context, rpcURL, path, data string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	client := &http.Client{Timeout: 20 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := rpcClient.Do(req)
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	raw, err := rpcClient.ReadResponse(resp)
 	if err != nil {
 		return "", err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("rpc status %d: %s", resp.StatusCode, string(raw))
 	}
 	var env abciResp
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return "", err
+		return "", rpcpolicy.ErrRPCResponseInvalid
 	}
 	rb := env.Result.Response.ResponseBase
 	if rb.Error != nil {
-		return "", fmt.Errorf("abci error: %v (%s)", rb.Error, rb.Log)
+		return "", rpcpolicy.ErrRPCResponseInvalid
 	}
 	if rb.Data == "" {
 		return "", nil
 	}
 	dec, err := base64.StdEncoding.DecodeString(rb.Data)
 	if err != nil {
-		return "", err
+		return "", rpcpolicy.ErrRPCResponseInvalid
 	}
 	return string(dec), nil
 }
@@ -70,8 +65,20 @@ func abciQuery(ctx context.Context, rpcURL, path, data string) (string, error) {
 // FetchRemotePackage retrieves all non-test .gno files for a live deployed
 // package/realm from any Gno RPC endpoint via ABCI vm/qfile.
 func FetchRemotePackage(ctx context.Context, rpcURL, pkgPath string) (map[string]string, error) {
+	return FetchRemotePackageWithPolicy(ctx, rpcURL, pkgPath, rpcpolicy.DefaultPolicy())
+}
+
+func FetchRemotePackageWithPolicy(ctx context.Context, rpcURL, pkgPath string, policy *rpcpolicy.Policy) (map[string]string, error) {
+	if policy == nil {
+		policy = rpcpolicy.DefaultPolicy()
+	}
+	rpcClient, err := policy.NewClient(ctx, rpcURL)
+	if err != nil {
+		return nil, fmt.Errorf("configure RPC client: %w", err)
+	}
+
 	pkgPath = strings.Trim(pkgPath, "/")
-	listing, err := abciQuery(ctx, rpcURL, "vm/qfile", pkgPath)
+	listing, err := abciQuery(ctx, rpcClient, "vm/qfile", pkgPath)
 	if err != nil {
 		return nil, fmt.Errorf("list package %s: %w", pkgPath, err)
 	}
@@ -81,7 +88,7 @@ func FetchRemotePackage(ctx context.Context, rpcURL, pkgPath string) (map[string
 		if name == "" || !strings.HasSuffix(name, ".gno") || strings.HasSuffix(name, "_test.gno") || strings.HasSuffix(name, "_filetest.gno") {
 			continue
 		}
-		src, err := abciQuery(ctx, rpcURL, "vm/qfile", pkgPath+"/"+name)
+		src, err := abciQuery(ctx, rpcClient, "vm/qfile", pkgPath+"/"+name)
 		if err != nil {
 			return nil, fmt.Errorf("fetch %s/%s: %w", pkgPath, name, err)
 		}
@@ -96,5 +103,16 @@ func FetchRemotePackage(ctx context.Context, rpcURL, pkgPath string) (map[string
 // FetchRemoteAttestation queries a deployed Ironclad realm for an existing
 // on-chain attestation covering pkgPath.
 func FetchRemoteAttestation(ctx context.Context, rpcURL, ironcladRealm, pkgPath string) (string, error) {
-	return abciQuery(ctx, rpcURL, "vm/qrender", strings.Trim(ironcladRealm, "/")+":json/pkg/"+strings.Trim(pkgPath, "/"))
+	return FetchRemoteAttestationWithPolicy(ctx, rpcURL, ironcladRealm, pkgPath, rpcpolicy.DefaultPolicy())
+}
+
+func FetchRemoteAttestationWithPolicy(ctx context.Context, rpcURL, ironcladRealm, pkgPath string, policy *rpcpolicy.Policy) (string, error) {
+	if policy == nil {
+		policy = rpcpolicy.DefaultPolicy()
+	}
+	rpcClient, err := policy.NewClient(ctx, rpcURL)
+	if err != nil {
+		return "", fmt.Errorf("configure RPC client: %w", err)
+	}
+	return abciQuery(ctx, rpcClient, "vm/qrender", strings.Trim(ironcladRealm, "/")+":json/pkg/"+strings.Trim(pkgPath, "/"))
 }

@@ -1,0 +1,111 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
+)
+
+func TestRemoteScanHandlerAllowsApprovedLoopback(t *testing.T) {
+	const target = "gno.land/r/demo/safe"
+	const source = "package safe\n\nfunc Hello() string { return \"ok\" }\n"
+
+	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		qPath := strings.Trim(r.URL.Query().Get("path"), `"`)
+		rawHex := strings.TrimPrefix(r.URL.Query().Get("data"), "0x")
+		argBytes, _ := hex.DecodeString(rawHex)
+		arg := string(argBytes)
+
+		var payload string
+		switch {
+		case qPath == "vm/qfile" && arg == target:
+			payload = "safe.gno\n"
+		case qPath == "vm/qfile" && arg == target+"/safe.gno":
+			payload = source
+		default:
+			http.Error(w, "unexpected query", http.StatusNotFound)
+			return
+		}
+
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"result": map[string]any{
+				"response": map[string]any{
+					"ResponseBase": map[string]any{
+						"Data": base64.StdEncoding.EncodeToString([]byte(payload)),
+					},
+				},
+			},
+		})
+	}))
+	defer rpc.Close()
+
+	handler := newHandler(
+		"https://rpc.onyx.testnets.gno.land:443",
+		"",
+		"",
+		rpcpolicy.LocalDevelopmentPolicy(),
+	)
+
+	body := []byte(`{"rpc":"` + rpc.URL + `","pkgPath":"` + target + `","chainId":"onyx-1"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/scan/remote", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var response struct {
+		Report struct {
+			Grade string `json:"grade"`
+		} `json:"report"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Report.Grade != "A+" {
+		t.Fatalf("grade=%q, want A+", response.Report.Grade)
+	}
+}
+
+func TestRemoteScanHandlerRejectsLoopbackBeforeConnection(t *testing.T) {
+	var requests int
+	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		http.Error(w, "unexpected", http.StatusInternalServerError)
+	}))
+	defer rpc.Close()
+
+	policy := rpcpolicy.NewPolicy(rpcpolicy.Config{
+		AllowedHostSuffixes: []string{"gno.land"},
+	})
+	handler := newHandler(
+		"https://rpc.onyx.testnets.gno.land:443",
+		"",
+		"",
+		policy,
+	)
+
+	body := []byte(`{"rpc":"` + rpc.URL + `","pkgPath":"gno.land/r/demo/safe","chainId":"onyx-1"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/scan/remote", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if requests != 0 {
+		t.Fatalf("unsafe RPC server received %d requests, want 0", requests)
+	}
+	if !strings.Contains(rec.Body.String(), "unsupported RPC destination") {
+		t.Fatalf("unexpected response: %s", rec.Body.String())
+	}
+}

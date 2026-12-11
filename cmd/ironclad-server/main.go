@@ -4,43 +4,54 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
-
-func isAllowedRPC(raw string) bool {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
-		return false
-	}
-	host := strings.ToLower(u.Hostname())
-	if host == "127.0.0.1" || host == "localhost" {
-		return true
-	}
-	return u.Scheme == "https" && (host == "rpc.onyx.testnets.gno.land" || strings.HasSuffix(host, ".gno.land"))
-}
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8502", "HTTP listen address")
 	defaultRPC := flag.String("rpc", "https://rpc.onyx.testnets.gno.land:443", "Default Gno RPC URL")
 	attestRealm := flag.String("realm", "", "Deployed Ironclad attestation realm path")
 	webDir := flag.String("web", "web", "Static web directory")
+	allowLoopback := flag.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	flag.Parse()
+
+	policy := rpcpolicy.NewPolicy(rpcpolicy.Config{
+		AllowLoopback:       *allowLoopback,
+		AllowHTTP:           *allowLoopback,
+		AllowedHostSuffixes: []string{"gno.land"},
+	})
+
+	handler := newHandler(*defaultRPC, *attestRealm, *webDir, policy)
+
+	srv := &http.Server{
+		Addr:              *listen,
+		Handler:           withCORS(handler),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	log.Printf("ironclad-server listening on http://%s", *listen)
+	log.Fatal(srv.ListenAndServe())
+}
+
+func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy) http.Handler {
+	if policy == nil {
+		policy = rpcpolicy.DefaultPolicy()
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":      true,
 			"version": analyzer.AnalyzerVersion,
-			"rpc":     *defaultRPC,
-			"realm":   *attestRealm,
+			"rpc":     defaultRPC,
+			"realm":   attestRealm,
 		})
 	})
 
@@ -87,25 +98,29 @@ func main() {
 			return
 		}
 		if req.RPC == "" {
-			req.RPC = *defaultRPC
-		}
-		if !isAllowedRPC(req.RPC) {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "rpc host not in allowlist (*.gno.land or localhost)"})
-			return
+			req.RPC = defaultRPC
 		}
 		if req.ChainID == "" {
 			req.ChainID = "onyx-1"
 		}
-		files, err := analyzer.FetchRemotePackage(r.Context(), req.RPC, req.PkgPath)
+		files, err := analyzer.FetchRemotePackageWithPolicy(r.Context(), req.RPC, req.PkgPath, policy)
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "failed to fetch package from RPC"})
+			status := http.StatusBadGateway
+			if errors.Is(err, rpcpolicy.ErrInvalidRPCURL) ||
+				errors.Is(err, rpcpolicy.ErrUnsupportedRPCDestination) ||
+				errors.Is(err, rpcpolicy.ErrRPCDestinationNotPermitted) {
+				status = http.StatusForbidden
+			} else if errors.Is(err, rpcpolicy.ErrRPCRequestTimeout) {
+				status = http.StatusGatewayTimeout
+			}
+			writeJSON(w, status, map[string]any{"error": rpcpolicy.ErrorCategory(err)})
 			return
 		}
 		rep := analyzer.AnalyzeSources(req.PkgPath, files)
 		digest := analyzer.AttestationDigest(req.ChainID, rep.Target, rep.SourceHash, rep.ReportDigest, rep.AnalyzerVersion, rep.Counts)
 		var attRaw json.RawMessage
-		if *attestRealm != "" {
-			if raw, err := analyzer.FetchRemoteAttestation(r.Context(), req.RPC, *attestRealm, req.PkgPath); err == nil && json.Valid([]byte(raw)) {
+		if attestRealm != "" {
+			if raw, err := analyzer.FetchRemoteAttestationWithPolicy(r.Context(), req.RPC, attestRealm, req.PkgPath, policy); err == nil && json.Valid([]byte(raw)) {
 				attRaw = json.RawMessage(raw)
 			}
 		}
@@ -116,17 +131,11 @@ func main() {
 		})
 	})
 
-	if _, err := os.Stat(*webDir); err == nil {
-		mux.Handle("/", http.FileServer(http.Dir(*webDir)))
+	if _, err := os.Stat(webDir); err == nil {
+		mux.Handle("/", http.FileServer(http.Dir(webDir)))
 	}
 
-	srv := &http.Server{
-		Addr:              *listen,
-		Handler:           withCORS(mux),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	log.Printf("ironclad-server listening on http://%s", *listen)
-	log.Fatal(srv.ListenAndServe())
+	return mux
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

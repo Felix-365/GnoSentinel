@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
 func TestMCPHandshakeNotificationAndTools(t *testing.T) {
@@ -85,7 +86,7 @@ func TestMCPVerifyAttestationMatchAndTamper(t *testing.T) {
 				"pkgPath":      target,
 				"sourceHash":   rep.SourceHash,
 				"reportDigest": rep.ReportDigest,
-				"digest": d,
+				"digest":       d,
 				"grade":        rep.Grade,
 				"score":        rep.Score,
 			})
@@ -105,7 +106,12 @@ func TestMCPVerifyAttestationMatchAndTamper(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	cfg := mcpConfig{RPC: srv.URL, Realm: "gno.land/r/test/ironclad", ChainID: "onyx-1"}
+	cfg := mcpConfig{
+		RPC:       srv.URL,
+		Realm:     "gno.land/r/test/ironclad",
+		ChainID:   "onyx-1",
+		RPCPolicy: rpcpolicy.LocalDevelopmentPolicy(),
+	}
 	args, _ := json.Marshal(map[string]any{"pkgPath": target})
 
 	out, isErr := executeMCPTool(context.Background(), "ironclad_verify_attestation", args, cfg)
@@ -117,5 +123,37 @@ func TestMCPVerifyAttestationMatchAndTamper(t *testing.T) {
 	out2, isErr2 := executeMCPTool(context.Background(), "ironclad_verify_attestation", args, cfg)
 	if isErr2 || out2.(map[string]any)["verifiedMatch"].(bool) {
 		t.Fatalf("expected tampered verifiedMatch=false, got err=%v out=%+v", isErr2, out2)
+	}
+}
+
+func TestMCPRejectsLoopbackBeforeConnection(t *testing.T) {
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		http.Error(w, "unexpected", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	cfg := mcpConfig{
+		RPC:       "https://rpc.onyx.testnets.gno.land:443",
+		Realm:     "gno.land/r/test/ironclad",
+		ChainID:   "onyx-1",
+		RPCPolicy: rpcpolicy.DefaultPolicy(),
+	}
+	args, _ := json.Marshal(map[string]any{
+		"pkgPath": "gno.land/r/demo/safe",
+		"rpcUrl":  srv.URL,
+	})
+
+	out, isErr := executeMCPTool(context.Background(), "ironclad_scan_remote", args, cfg)
+	if !isErr {
+		t.Fatalf("expected loopback rejection, got %+v", out)
+	}
+	if requests != 0 {
+		t.Fatalf("unsafe RPC server received %d requests, want 0", requests)
+	}
+	errorText, _ := out.(map[string]any)["error"].(string)
+	if !strings.Contains(errorText, "unsupported RPC destination") {
+		t.Fatalf("unexpected error: %q", errorText)
 	}
 }

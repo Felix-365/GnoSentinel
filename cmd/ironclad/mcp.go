@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
 type mcpRequest struct {
@@ -33,9 +34,10 @@ type mcpError struct {
 }
 
 type mcpConfig struct {
-	RPC     string
-	Realm   string
-	ChainID string
+	RPC       string
+	Realm     string
+	ChainID   string
+	RPCPolicy *rpcpolicy.Policy
 }
 
 func runMCP(args []string) {
@@ -43,12 +45,19 @@ func runMCP(args []string) {
 	rpcURL := fs.String("remote", "https://rpc.onyx.testnets.gno.land:443", "Default Gno RPC URL for remote vm/qfile and attestation queries")
 	realm := fs.String("realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad", "Default Ironclad attestation registry realm path")
 	chainID := fs.String("chain-id", "onyx-1", "Default Gno chain ID for attestation digest calculation")
+	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	_ = fs.Parse(args)
 
+	policy := rpcpolicy.DefaultPolicy()
+	if *allowLoopback {
+		policy = rpcpolicy.LocalDevelopmentPolicy()
+	}
+
 	serveMCP(context.Background(), os.Stdin, os.Stdout, mcpConfig{
-		RPC:     *rpcURL,
-		Realm:   *realm,
-		ChainID: *chainID,
+		RPC:       *rpcURL,
+		Realm:     *realm,
+		ChainID:   *chainID,
+		RPCPolicy: policy,
 	})
 }
 
@@ -180,6 +189,11 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 }
 
 func executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage, cfg mcpConfig) (any, bool) {
+	policy := cfg.RPCPolicy
+	if policy == nil {
+		policy = rpcpolicy.DefaultPolicy()
+	}
+
 	switch name {
 	case "ironclad_list_rules":
 		return map[string]any{
@@ -225,7 +239,7 @@ func executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage, c
 		}
 		rpc := firstNonEmpty(a.RPCURL, cfg.RPC)
 		chainID := firstNonEmpty(a.ChainID, cfg.ChainID)
-		files, err := analyzer.FetchRemotePackage(ctx, rpc, a.PkgPath)
+		files, err := analyzer.FetchRemotePackageWithPolicy(ctx, rpc, a.PkgPath, policy)
 		if err != nil {
 			return map[string]any{"error": err.Error()}, true
 		}
@@ -252,7 +266,7 @@ func executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage, c
 		realm := firstNonEmpty(a.IroncladRealm, cfg.Realm)
 		chainID := firstNonEmpty(a.ChainID, cfg.ChainID)
 
-		attRaw, err := analyzer.FetchRemoteAttestation(ctx, rpc, realm, a.PkgPath)
+		attRaw, err := analyzer.FetchRemoteAttestationWithPolicy(ctx, rpc, realm, a.PkgPath, policy)
 		if err != nil {
 			return map[string]any{"error": "fetch on-chain attestation: " + err.Error()}, true
 		}
@@ -263,7 +277,7 @@ func executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage, c
 		if _, notFound := onChain["error"]; notFound {
 			return map[string]any{"verifiedMatch": false, "reason": "no on-chain attestation found", "onChain": onChain}, false
 		}
-		files, err := analyzer.FetchRemotePackage(ctx, rpc, a.PkgPath)
+		files, err := analyzer.FetchRemotePackageWithPolicy(ctx, rpc, a.PkgPath, policy)
 		if err != nil {
 			return map[string]any{"error": "fetch remote package source: " + err.Error()}, true
 		}
