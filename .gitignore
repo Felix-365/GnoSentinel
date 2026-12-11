@@ -1,0 +1,24 @@
+bin/
+*.log
+.DS_Store
+node_modules/
+
+# Local environment and credential material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.password
+*.pw
+*.mnemonic
+*.seed
+priv_validator_key.json
+node_key.json
+gnokey_home/
+keys/
+
+# Generated Phase 0 and later test artifacts
+test-artifacts/
