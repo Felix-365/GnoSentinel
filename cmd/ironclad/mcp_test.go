@@ -157,3 +157,35 @@ func TestMCPRejectsLoopbackBeforeConnection(t *testing.T) {
 		t.Fatalf("unexpected error: %q", errorText)
 	}
 }
+
+func TestMCPVerifyAttestationRejectsLoopbackBeforeConnection(t *testing.T) {
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		http.Error(w, "unexpected", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	cfg := mcpConfig{
+		RPC:       "https://rpc.onyx.testnets.gno.land:443",
+		Realm:     "gno.land/r/test/ironclad",
+		ChainID:   "onyx-1",
+		RPCPolicy: rpcpolicy.DefaultPolicy(),
+	}
+	args, _ := json.Marshal(map[string]any{
+		"pkgPath": "gno.land/r/demo/safe",
+		"rpcUrl":  srv.URL,
+	})
+
+	out, isErr := executeMCPTool(context.Background(), "ironclad_verify_attestation", args, cfg)
+	if !isErr {
+		t.Fatalf("expected loopback rejection, got %+v", out)
+	}
+	if requests != 0 {
+		t.Fatalf("unsafe RPC server received %d requests, want 0", requests)
+	}
+	errorText, _ := out.(map[string]any)["error"].(string)
+	if !strings.Contains(errorText, "unsupported RPC destination") {
+		t.Fatalf("unexpected error: %q", errorText)
+	}
+}

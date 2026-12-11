@@ -1,7 +1,9 @@
 package rpcpolicy
 
 import (
+	"compress/gzip"
 	"context"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -61,6 +63,31 @@ func TestValidateURLBasics(t *testing.T) {
 	}
 }
 
+func TestValidateURLUnusualFormats(t *testing.T) {
+	policy := NewPolicy(Config{
+		Resolver: resolverFunc(func(context.Context, string) ([]net.IPAddr, error) {
+			return ipAddrs("8.8.8.8"), nil
+		}),
+	})
+
+	for _, rawURL := range []string{
+		"https://example.com?",
+		"https://example.com:",
+		"https://example.com/%2e%2e",
+		"https://example.com/%2E%2E",
+		"https://example.com/%2f%2fevil",
+		"https://example.com/%5c",
+		"https://example.com/%00",
+		"https://example.com/%252e%252e",
+	} {
+		t.Run(rawURL, func(t *testing.T) {
+			if _, err := policy.ValidateURL(context.Background(), rawURL); !errors.Is(err, ErrInvalidRPCURL) {
+				t.Fatalf("ValidateURL(%q) error=%v, want invalid URL", rawURL, err)
+			}
+		})
+	}
+}
+
 func TestValidateURLRejectsProhibitedIPRanges(t *testing.T) {
 	tests := []struct {
 		name string
@@ -84,6 +111,12 @@ func TestValidateURLRejectsProhibitedIPRanges(t *testing.T) {
 		{name: "IPv4-mapped loopback", url: "https://[::ffff:127.0.0.1]"},
 		{name: "cloud metadata IPv4", url: "https://169.254.169.254"},
 		{name: "cloud metadata IPv6", url: "https://[fd00:ec2::254]"},
+		{name: "IPv4 deprecated 6to4 relay", url: "https://192.88.99.1"},
+		{name: "IPv4 AS112", url: "https://192.31.196.1"},
+		{name: "IPv4 AMT", url: "https://192.52.193.1"},
+		{name: "IPv4 direct delegation AS112", url: "https://192.175.48.1"},
+		{name: "IPv6 IPv4-compatible", url: "https://[::8.8.8.8]"},
+		{name: "IPv6 deprecated site-local", url: "https://[fec0::1]"},
 	}
 
 	policy := DefaultPolicy()
@@ -98,10 +131,20 @@ func TestValidateURLRejectsProhibitedIPRanges(t *testing.T) {
 }
 
 func TestValidateURLLocalDevelopment(t *testing.T) {
+	if _, err := DefaultPolicy().ValidateURL(context.Background(), "http://127.0.0.1:12345"); !errors.Is(err, ErrUnsupportedRPCDestination) {
+		t.Fatalf("local HTTP without opt-in error=%v, want unsupported destination", err)
+	}
+
 	policy := LocalDevelopmentPolicy()
+	policy.resolver = resolverFunc(func(context.Context, string) ([]net.IPAddr, error) {
+		return ipAddrs("127.0.0.1", "::1"), nil
+	})
 	for _, rawURL := range []string{
 		"http://127.0.0.1:12345",
 		"https://127.0.0.1:12345",
+		"http://localhost:12345",
+		"https://localhost:12345",
+		"http://foo.localhost:12345",
 	} {
 		if _, err := policy.ValidateURL(context.Background(), rawURL); err != nil {
 			t.Fatalf("ValidateURL(%q) error=%v", rawURL, err)
@@ -110,6 +153,9 @@ func TestValidateURLLocalDevelopment(t *testing.T) {
 
 	if _, err := policy.ValidateURL(context.Background(), "http://10.0.0.1:12345"); !errors.Is(err, ErrRPCDestinationNotPermitted) {
 		t.Fatalf("private IP error=%v, want destination not permitted", err)
+	}
+	if _, err := policy.ValidateURL(context.Background(), "http://metadata.google.internal:12345"); !errors.Is(err, ErrRPCDestinationNotPermitted) {
+		t.Fatalf("metadata hostname error=%v, want destination not permitted", err)
 	}
 }
 
@@ -253,6 +299,7 @@ func TestNewClientUsesValidatedAddressAndPreservesHostname(t *testing.T) {
 		if r.Host != expectedHost {
 			t.Errorf("Host=%q", r.Host)
 		}
+
 		_, _ = io.WriteString(w, "ok")
 	}))
 	defer server.Close()
@@ -289,6 +336,103 @@ func TestNewClientUsesValidatedAddressAndPreservesHostname(t *testing.T) {
 	}
 	if lookups.Load() != 1 {
 		t.Fatalf("lookup count=%d, want 1", lookups.Load())
+	}
+}
+
+func TestNewClientUsesTLSHostnameAfterIPPinning(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer server.Close()
+
+	policy := LocalDevelopmentPolicy()
+	client, err := policy.NewClient(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := client.httpClient.Transport.(*http.Transport)
+	if transport.TLSClientConfig.ServerName != "127.0.0.1" {
+		t.Fatalf("TLS ServerName=%q, want 127.0.0.1", transport.TLSClientConfig.ServerName)
+	}
+	certPool := x509.NewCertPool()
+	certPool.AddCert(server.Certificate())
+	transport.TLSClientConfig.RootCAs = certPool
+
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := client.ReadResponse(resp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != "ok" {
+		t.Fatalf("response=%q", raw)
+	}
+}
+
+func TestClientRejectsSchemeDowngrade(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "plaintext")
+	}))
+	defer server.Close()
+
+	httpsURL := "https://" + strings.TrimPrefix(server.URL, "http://")
+	client, err := LocalDevelopmentPolicy().NewClient(context.Background(), httpsURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+	if _, err := client.Do(req); !errors.Is(err, ErrUnsupportedRPCDestination) {
+		t.Fatalf("error=%v, want unsupported destination", err)
+	}
+}
+
+func TestClientRejectsHostAndPortMismatch(t *testing.T) {
+	policy := LocalDevelopmentPolicy()
+	client, err := policy.NewClient(context.Background(), "http://127.0.0.1:12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, rawURL := range []string{
+		"http://127.0.0.2:12345",
+		"http://127.0.0.1:12346",
+	} {
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, rawURL, nil)
+		if _, err := client.Do(req); !errors.Is(err, ErrUnsupportedRPCDestination) {
+			t.Fatalf("request=%q error=%v, want unsupported destination", rawURL, err)
+		}
+	}
+}
+
+func TestClientIgnoresProxyEnvironment(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:1")
+	t.Setenv("ALL_PROXY", "http://127.0.0.1:1")
+	t.Setenv("NO_PROXY", "")
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "direct")
+	}))
+	defer server.Close()
+
+	client, err := LocalDevelopmentPolicy().NewClient(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := client.ReadResponse(resp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != "direct" {
+		t.Fatalf("response=%q", raw)
 	}
 }
 
@@ -336,6 +480,9 @@ func TestClientRedirectSchemesAndChainsAreRejected(t *testing.T) {
 		name     string
 		location string
 	}{
+		{name: "IPv4 loopback", location: "http://127.0.0.1:1"},
+		{name: "IPv4 private", location: "http://10.0.0.1:1"},
+		{name: "cloud metadata", location: "http://169.254.169.254"},
 		{name: "IPv6 loopback", location: "http://[::1]:1"},
 		{name: "unsupported scheme", location: "ftp://example.com"},
 	}
@@ -467,6 +614,85 @@ func TestClientTimeoutAndOversizedResponse(t *testing.T) {
 			t.Fatalf("error=%v, want connection failed", err)
 		}
 	})
+
+	t.Run("slow body", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			time.Sleep(100 * time.Millisecond)
+			_, _ = io.WriteString(w, "late")
+		}))
+		defer server.Close()
+
+		policy := NewPolicy(Config{
+			AllowLoopback:  true,
+			AllowHTTP:      true,
+			RequestTimeout: 20 * time.Millisecond,
+		})
+		client, err := policy.NewClient(context.Background(), server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.ReadResponse(resp); !errors.Is(err, ErrRPCRequestTimeout) {
+			t.Fatalf("error=%v, want request timeout", err)
+		}
+	})
+
+	t.Run("compressed oversized response", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Encoding", "gzip")
+			gzipWriter := gzip.NewWriter(w)
+			defer gzipWriter.Close()
+			_, _ = gzipWriter.Write([]byte(strings.Repeat("x", 5)))
+		}))
+		defer server.Close()
+
+		policy := NewPolicy(Config{
+			AllowLoopback:    true,
+			AllowHTTP:        true,
+			MaxResponseBytes: 4,
+		})
+		client, err := policy.NewClient(context.Background(), server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.ReadResponse(resp); !errors.Is(err, ErrRPCResponseTooLarge) {
+			t.Fatalf("error=%v, want response too large", err)
+		}
+	})
+}
+
+func TestClientLimitsResponseHeaders(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Large", strings.Repeat("x", 70<<10))
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer server.Close()
+
+	client, err := LocalDevelopmentPolicy().NewClient(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := client.httpClient.Transport.(*http.Transport)
+	if transport.MaxResponseHeaderBytes != 64<<10 {
+		t.Fatalf("MaxResponseHeaderBytes=%d, want %d", transport.MaxResponseHeaderBytes, 64<<10)
+	}
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+	if _, err := client.Do(req); !errors.Is(err, ErrRPCConnectionFailed) {
+		t.Fatalf("error=%v, want connection failed for oversized headers", err)
+	}
 }
 
 type trackingReadCloser struct {

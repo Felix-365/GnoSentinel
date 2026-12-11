@@ -146,7 +146,10 @@ func (p *Policy) ValidateURL(ctx context.Context, rawURL string) (ValidatedURL, 
 	if err != nil || !u.IsAbs() || u.Opaque != "" || u.Host == "" {
 		return ValidatedURL{}, ErrInvalidRPCURL
 	}
-	if u.User != nil || u.Fragment != "" || u.RawQuery != "" {
+	if u.User != nil || u.Fragment != "" || u.RawQuery != "" || u.ForceQuery {
+		return ValidatedURL{}, ErrInvalidRPCURL
+	}
+	if strings.HasSuffix(u.Host, ":") {
 		return ValidatedURL{}, ErrInvalidRPCURL
 	}
 	if !isSafeURLPath(u.EscapedPath()) {
@@ -202,7 +205,14 @@ func (p *Policy) ValidateURL(ctx context.Context, rawURL string) (ValidatedURL, 
 		}, nil
 	}
 
-	if !isValidHostname(hostname) || isLocalHostname(hostname) {
+	if isMetadataHostname(hostname) {
+		return ValidatedURL{}, ErrRPCDestinationNotPermitted
+	}
+	if isLoopbackHostname(hostname) {
+		if !p.allowLoopback {
+			return ValidatedURL{}, ErrRPCDestinationNotPermitted
+		}
+	} else if !isValidHostname(hostname) {
 		return ValidatedURL{}, ErrRPCDestinationNotPermitted
 	}
 	if !p.hostAllowed(hostname) {
@@ -283,16 +293,17 @@ func (p *Policy) NewClient(ctx context.Context, rawURL string) (*Client, error) 
 	}
 
 	transport := &http.Transport{
-		Proxy:                 nil,
-		DialContext:           dialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   10,
-		MaxConnsPerHost:       10,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   p.tlsHandshakeTimeout,
-		ResponseHeaderTimeout: p.responseHeaderTimeout,
-		ExpectContinueTimeout: 1 * time.Second,
+		Proxy:                  nil,
+		DialContext:            dialContext,
+		ForceAttemptHTTP2:      true,
+		MaxResponseHeaderBytes: 64 << 10,
+		MaxIdleConns:           100,
+		MaxIdleConnsPerHost:    10,
+		MaxConnsPerHost:        10,
+		IdleConnTimeout:        90 * time.Second,
+		TLSHandshakeTimeout:    p.tlsHandshakeTimeout,
+		ResponseHeaderTimeout:  p.responseHeaderTimeout,
+		ExpectContinueTimeout:  1 * time.Second,
 	}
 	if validated.scheme == "https" {
 		transport.TLSClientConfig = &tls.Config{
@@ -325,6 +336,9 @@ func (c *Client) ValidatedURL() ValidatedURL {
 }
 
 func (c *Client) Do(req *http.Request) (*http.Response, error) {
+	if err := c.validateRequestURL(req); err != nil {
+		return nil, err
+	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		if resp != nil && resp.Body != nil {
@@ -343,6 +357,41 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 		return nil, ErrRPCRedirectNotAllowed
 	}
 	return resp, nil
+}
+
+func (c *Client) validateRequestURL(req *http.Request) error {
+	if req == nil || req.URL == nil {
+		return ErrInvalidRPCURL
+	}
+	if req.URL.User != nil || req.URL.Fragment != "" || req.URL.Opaque != "" {
+		return ErrInvalidRPCURL
+	}
+	if req.URL.Host == "" || strings.HasSuffix(req.URL.Host, ":") {
+		return ErrInvalidRPCURL
+	}
+
+	scheme := strings.ToLower(req.URL.Scheme)
+	hostname := strings.ToLower(strings.TrimSuffix(req.URL.Hostname(), "."))
+	port := req.URL.Port()
+	if port == "" {
+		switch scheme {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		default:
+			return ErrUnsupportedRPCDestination
+		}
+	}
+	if hostname == "" || !isValidPort(port) {
+		return ErrInvalidRPCURL
+	}
+	if scheme != c.validatedURL.scheme ||
+		hostname != c.validatedURL.hostname ||
+		port != c.validatedURL.port {
+		return ErrUnsupportedRPCDestination
+	}
+	return nil
 }
 
 func (c *Client) ReadResponse(resp *http.Response) ([]byte, error) {
@@ -432,10 +481,26 @@ func isSafeURLPath(path string) bool {
 	if path == "" || path == "/" {
 		return true
 	}
-	if strings.Contains(path, "\\") || strings.Contains(path, "//") {
+	current := path
+	for i := 0; i < 4; i++ {
+		decoded, err := url.PathUnescape(current)
+		if err != nil {
+			break
+		}
+		if decoded == current {
+			break
+		}
+		current = decoded
+	}
+	if strings.Contains(current, "\\") || strings.Contains(current, "//") {
 		return false
 	}
-	for _, segment := range strings.Split(strings.Trim(path, "/"), "/") {
+	for _, r := range current {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	for _, segment := range strings.Split(strings.Trim(current, "/"), "/") {
 		if segment == ".." || segment == "." {
 			return false
 		}
@@ -486,17 +551,20 @@ func isValidHostname(host string) bool {
 	return true
 }
 
-func isLocalHostname(host string) bool {
+func isMetadataHostname(host string) bool {
+	return host == "metadata.google.internal" ||
+		host == "metadata.azure.internal" ||
+		host == "instance-data" ||
+		host == "instance-data.ec2.internal"
+}
+
+func isLoopbackHostname(host string) bool {
 	return host == "localhost" ||
 		strings.HasSuffix(host, ".localhost") ||
 		host == "localhost.localdomain" ||
 		strings.HasSuffix(host, ".localhost.localdomain") ||
 		host == "ip6-localhost" ||
-		host == "ip6-loopback" ||
-		host == "metadata.google.internal" ||
-		host == "metadata.azure.internal" ||
-		host == "instance-data" ||
-		host == "instance-data.ec2.internal"
+		host == "ip6-loopback"
 }
 
 func classifyAddress(addr netip.Addr, allowLoopback bool) error {
@@ -528,20 +596,26 @@ func isSpecialPurpose(addr netip.Addr) bool {
 		netip.MustParsePrefix("100.64.0.0/10"),
 		netip.MustParsePrefix("192.0.0.0/24"),
 		netip.MustParsePrefix("192.0.2.0/24"),
+		netip.MustParsePrefix("192.31.196.0/24"),
+		netip.MustParsePrefix("192.52.193.0/24"),
 		netip.MustParsePrefix("198.18.0.0/15"),
 		netip.MustParsePrefix("198.51.100.0/24"),
 		netip.MustParsePrefix("203.0.113.0/24"),
+		netip.MustParsePrefix("192.88.99.0/24"),
+		netip.MustParsePrefix("192.175.48.0/24"),
 		netip.MustParsePrefix("224.0.0.0/4"),
 		netip.MustParsePrefix("240.0.0.0/4"),
 		netip.MustParsePrefix("255.255.255.255/32"),
 		netip.MustParsePrefix("64:ff9b::/96"),
 		netip.MustParsePrefix("64:ff9b:1::/48"),
+		netip.MustParsePrefix("::/96"),
 		netip.MustParsePrefix("100::/64"),
 		netip.MustParsePrefix("2001::/23"),
 		netip.MustParsePrefix("2001:db8::/32"),
 		netip.MustParsePrefix("2002::/16"),
 		netip.MustParsePrefix("3fff::/20"),
 		netip.MustParsePrefix("5f00::/16"),
+		netip.MustParsePrefix("fec0::/10"),
 	}
 	for _, prefix := range prefixes {
 		if prefix.Contains(addr) {
