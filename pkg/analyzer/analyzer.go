@@ -286,6 +286,10 @@ func AnalyzeSources(target string, files map[string]string) Report {
 			fnName := fn.Name.Name
 			isExported := fn.Recv == nil && ast.IsExported(fnName)
 			realmParamName := getRealmParamName(fn.Type)
+			guardRealmParamName := realmParamName
+			if guardRealmParamName == "" {
+				guardRealmParamName = inferGuardRealmName(fn.Body)
+			}
 
 			// Track param types for this function (used by GNO-TC1B & GNO-TC4)
 			paramIsCallback := make(map[string]bool)
@@ -395,7 +399,7 @@ func AnalyzeSources(target string, files map[string]string) Report {
 			// GNO-SEC08: exported package-state mutations require an origin guard.
 			if isRealm && isExported && fnName != "init" && fnName != "Render" {
 				if mutationPos := firstPackageMutation(fn.Body, packageGlobals); mutationPos.IsValid() {
-					if !hasOriginGuardBefore(fn.Body, realmParamName, mutationPos, packageGuardHelpers) {
+					if !hasOriginGuardBefore(fn.Body, guardRealmParamName, mutationPos, packageGuardHelpers) {
 						emit(pf, mutationPos, "GNO-SEC08",
 							"exported function "+fnName+" mutates package state without cur.IsCurrent() or runtime.AssertOriginCall() before the mutation")
 					}
@@ -405,7 +409,7 @@ func AnalyzeSources(target string, files map[string]string) Report {
 			// GNO-SEC09: exported transfer/payment operations require a user-call or origin guard.
 			if isRealm && isExported && fnName != "init" {
 				if transferPos := firstSensitiveTransfer(fn.Body); transferPos.IsValid() {
-					if !hasPaymentGuardBefore(fn.Body, realmParamName, transferPos, packageGuardHelpers) {
+					if !hasPaymentGuardBefore(fn.Body, guardRealmParamName, transferPos, packageGuardHelpers) {
 						emit(pf, transferPos, "GNO-SEC09",
 							"exported function "+fnName+" performs a payment or transfer without cur.Previous().IsUserCall() or runtime.AssertOriginCall() before the operation")
 					}
@@ -604,6 +608,38 @@ func getRealmParamName(ft *ast.FuncType) string {
 		}
 	}
 	return ""
+}
+
+func inferGuardRealmName(root ast.Node) string {
+	name := ""
+	ast.Inspect(root, func(n ast.Node) bool {
+		ifStmt, ok := n.(*ast.IfStmt)
+		if !ok || !bodyContainsPanic(ifStmt.Body) {
+			return true
+		}
+		if unary, ok := ifStmt.Cond.(*ast.UnaryExpr); ok && unary.Op == token.NOT {
+			if call, ok := unary.X.(*ast.CallExpr); ok {
+				if sel, ok := call.Fun.(*ast.SelectorExpr); ok &&
+					(sel.Sel.Name == "IsCurrent" || sel.Sel.Name == "IsUserCall") {
+					switch base := sel.X.(type) {
+					case *ast.Ident:
+						name = base.Name
+						return false
+					case *ast.CallExpr:
+						if previous, ok := base.Fun.(*ast.SelectorExpr); ok &&
+							previous.Sel.Name == "Previous" {
+							if ident, ok := previous.X.(*ast.Ident); ok {
+								name = ident.Name
+								return false
+							}
+						}
+					}
+				}
+			}
+		}
+		return true
+	})
+	return name
 }
 
 func isSealingMarkerName(name string) bool {

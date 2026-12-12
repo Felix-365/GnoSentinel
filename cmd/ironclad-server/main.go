@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
@@ -76,6 +77,10 @@ func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy
 		}
 		if req.Target == "" {
 			req.Target = "gno.land/r/sandbox/contract"
+		}
+		if strings.TrimSpace(req.Source) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "source is required"})
+			return
 		}
 		if req.ChainID == "" {
 			req.ChainID = "onyx-1"

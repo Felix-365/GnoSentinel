@@ -15,6 +15,97 @@ import (
 	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
+func TestSourceScanHandlerUsesSubmittedSourceExactly(t *testing.T) {
+	handler := newHandler(
+		"https://rpc.onyx.testnets.gno.land:443",
+		"",
+		"",
+		rpcpolicy.DefaultPolicy(),
+	)
+
+	unguarded := `package test
+
+var balances = map[string]int64{}
+
+func SetBalance(address string, amount int64) {
+	balances[address] = amount
+}`
+	guarded := `package test
+
+var balances = map[string]int64{}
+
+func SetBalance(address string, amount int64) {
+	if !cur.IsCurrent() {
+		panic("unauthorized")
+	}
+	balances[address] = amount
+}`
+
+	scan := func(source string) map[string]any {
+		body, _ := json.Marshal(map[string]any{
+			"target":   "gno.land/r/test/batch3",
+			"filename": "contract.gno",
+			"source":   source,
+			"chainId":  "onyx-1",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/scan/source", bytes.NewReader(body))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var response map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return response
+	}
+
+	first := scan(unguarded)
+	second := scan(guarded)
+	firstReport := first["report"].(map[string]any)
+	secondReport := second["report"].(map[string]any)
+	if firstReport["sourceHash"] == secondReport["sourceHash"] {
+		t.Fatalf("different source inputs returned the same source hash")
+	}
+	if firstReport["reportDigest"] == secondReport["reportDigest"] {
+		t.Fatalf("different source results returned the same report digest")
+	}
+
+	rawFindings, present := secondReport["findings"]
+	if present && rawFindings != nil {
+		for _, raw := range rawFindings.([]any) {
+			finding := raw.(map[string]any)
+			if finding["ruleId"] == "GNO-SEC08" {
+				t.Fatalf("guarded source produced GNO-SEC08: %+v", finding)
+			}
+		}
+	}
+
+	third := scan(unguarded)
+	thirdReport := third["report"].(map[string]any)
+	if firstReport["sourceHash"] != thirdReport["sourceHash"] ||
+		firstReport["reportDigest"] != thirdReport["reportDigest"] {
+		t.Fatalf("identical source inputs were not deterministic")
+	}
+}
+
+func TestSourceScanHandlerRejectsEmptySource(t *testing.T) {
+	handler := newHandler(
+		"https://rpc.onyx.testnets.gno.land:443",
+		"",
+		"",
+		rpcpolicy.DefaultPolicy(),
+	)
+	body := []byte(`{"target":"gno.land/r/test/batch3","filename":"contract.gno","source":"   ","chainId":"onyx-1"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/scan/source", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestRemoteScanHandlerAllowsApprovedLoopback(t *testing.T) {
 	const target = "gno.land/r/demo/safe"
 	const source = "package safe\n\nfunc Hello() string { return \"ok\" }\n"

@@ -185,8 +185,7 @@ var store = map[string]int{}
 
 func UnsafeMutate(cur realm, value int) {
 	store["value"] = value
-}
-`
+}`
 	files := map[string]string{"deterministic.gno": source}
 	first := AnalyzeSources("gno.land/r/test/deterministic", files)
 	second := AnalyzeSources("gno.land/r/test/deterministic", files)
@@ -194,5 +193,94 @@ func UnsafeMutate(cur realm, value int) {
 		first.SourceHash != second.SourceHash ||
 		strings.Join(first.RulesTriggered, ",") != strings.Join(second.RulesTriggered, ",") {
 		t.Fatalf("analysis is not deterministic: first=%+v second=%+v", first, second)
+	}
+}
+
+func TestBatch3RequiredRegressionCases(t *testing.T) {
+	t.Run("unguarded state mutation", func(t *testing.T) {
+		source := `package test
+
+var balances = map[string]int64{}
+
+func SetBalance(address string, amount int64) {
+	balances[address] = amount
+}`
+		rep := AnalyzeSources("gno.land/r/test/batch3", map[string]string{"test.gno": source})
+		rules := findingRuleSet(rep)
+		if !rules["GNO-SEC08"] {
+			t.Fatalf("expected GNO-SEC08, got %+v", rep.Findings)
+		}
+		for _, finding := range rep.Findings {
+			if finding.RuleID == "GNO-SEC08" && finding.Severity != SeverityHigh {
+				t.Fatalf("GNO-SEC08 severity=%s, want HIGH", finding.Severity)
+			}
+		}
+	})
+
+	t.Run("unguarded payment operation", func(t *testing.T) {
+		source := `package test
+
+func Withdraw(amount int64) {
+	bank.SendCoins(amount)
+}`
+		rep := AnalyzeSources("gno.land/r/test/batch3", map[string]string{"test.gno": source})
+		rules := findingRuleSet(rep)
+		if !rules["GNO-SEC09"] {
+			t.Fatalf("expected GNO-SEC09, got %+v", rep.Findings)
+		}
+		for _, finding := range rep.Findings {
+			if finding.RuleID == "GNO-SEC09" && finding.Severity != SeverityCritical {
+				t.Fatalf("GNO-SEC09 severity=%s, want CRITICAL", finding.Severity)
+			}
+		}
+	})
+
+	t.Run("guarded state mutation", func(t *testing.T) {
+		source := `package test
+
+var balances = map[string]int64{}
+
+func SetBalance(address string, amount int64) {
+	if !cur.IsCurrent() {
+		panic("unauthorized")
+	}
+
+	balances[address] = amount
+}`
+		rep := AnalyzeSources("gno.land/r/test/batch3", map[string]string{"test.gno": source})
+		rules := findingRuleSet(rep)
+		if rules["GNO-SEC08"] {
+			t.Fatalf("guarded state mutation falsely fired GNO-SEC08: %+v", rep.Findings)
+		}
+	})
+}
+
+func TestBatch3DifferentSourcesProduceDifferentHashes(t *testing.T) {
+	first := AnalyzeSources("gno.land/r/test/batch3", map[string]string{
+		"contract.gno": `package test
+var balances = map[string]int64{}
+func SetBalance(address string, amount int64) { balances[address] = amount }`,
+	})
+	second := AnalyzeSources("gno.land/r/test/batch3", map[string]string{
+		"contract.gno": `package test
+var balances = map[string]int64{}
+func SetBalance(address string, amount int64) {
+	if !cur.IsCurrent() { panic("unauthorized") }
+	balances[address] = amount
+}`,
+	})
+	if first.SourceHash == second.SourceHash {
+		t.Fatalf("different source inputs reused source hash %s", first.SourceHash)
+	}
+	if first.ReportDigest == second.ReportDigest {
+		t.Fatalf("unguarded and guarded results reused report digest %s", first.ReportDigest)
+	}
+	third := AnalyzeSources("gno.land/r/test/batch3", map[string]string{
+		"contract.gno": `package test
+var balances = map[string]int64{}
+func SetBalance(address string, amount int64) { balances[address] = amount }`,
+	})
+	if first.SourceHash != third.SourceHash || first.ReportDigest != third.ReportDigest {
+		t.Fatalf("identical source inputs were not deterministic")
 	}
 }

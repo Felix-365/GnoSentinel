@@ -14,6 +14,7 @@
   let currentFindingFilter = "ALL";
   let activeScenario = 0;
   let recentScans = loadRecentScans();
+  let sourceScanGeneration = 0;
 
   const SCENARIOS = [
     {
@@ -468,17 +469,51 @@ func Render(path string) string {
   async function scanSource() {
     const source = $("sourceEditor").value;
     const target = $("sourceTarget").value.trim() || "gno.land/r/sandbox/contract";
+    const generation = ++sourceScanGeneration;
+    const submittedSource = source;
     if (!source.trim()) {
+      sourceScanGeneration++;
       setScannerLoading("Source is required", "Paste Gno source before running analysis.");
       return;
     }
     setScannerLoading("Analyzing source", "Running the deterministic Go WASM analyzer");
     try {
-      const data = runWASMAnalyze(target, { "contract.gno": source });
-      data.mode = "source";
+      let data = null;
+      try {
+        const response = await fetch("/api/scan/source", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({
+            target,
+            filename: "contract.gno",
+            source: submittedSource,
+            chainId: CHAIN_ID
+          })
+        });
+        if (!response.ok) {
+          const payload = await response.json().catch(() => ({}));
+          throw new Error(payload.error || `Source analysis API returned HTTP ${response.status}`);
+        }
+        data = await response.json();
+        data.mode = "source";
+      } catch (apiError) {
+        if (location.protocol === "http:" || location.protocol === "https:") {
+          data = runWASMAnalyze(target, { "contract.gno": submittedSource });
+          data.mode = "source";
+          data.wasmFallback = true;
+        } else {
+          throw apiError;
+        }
+      }
+      if (generation !== sourceScanGeneration || $("sourceEditor").value !== submittedSource) {
+        return;
+      }
       renderScannerResult(data);
     } catch (error) {
-      setScannerLoading("Analysis failed", error.message);
+      if (generation === sourceScanGeneration) {
+        setScannerLoading("Analysis failed", error.message);
+      }
     }
   }
 
@@ -778,6 +813,15 @@ func Render(path string) string {
       });
     });
     $("runScannerBtn").addEventListener("click", runScanner);
+    $("sourceEditor").addEventListener("input", () => {
+      sourceScanGeneration++;
+      $("publishAdenaBtn").disabled = true;
+      $("exportSarifBtn").disabled = true;
+      $("exportJsonBtn").disabled = true;
+    });
+    $("sourceTarget").addEventListener("input", () => {
+      sourceScanGeneration++;
+    });
     $("scanRemoteTopBtn").addEventListener("click", () => {
       switchView("scanner");
       document.querySelector('.segmented-button[data-scan-mode="remote"]').click();
