@@ -1,198 +1,168 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Ironclad — Gno.land Security Analyzer, WASM Verifier &amp; On-Chain Registry</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214">
+  <title>GnoSentinel — Gno.land Security Platform</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div>
-        <h1><span class="logo-mark">IC</span> Ironclad Security Suite</h1>
-        <p class="sub">Deterministic 17-rule Go AST static analyzer (compiled to reproducible WebAssembly) enforcing Gno.land's official Threat-Class Taxonomy (<code>gno-security.md</code>, <code>gno-ai-contract-review.md</code>, PR <code>#5068</code>) with live <code>onyx-1</code> multi-auditor attestation &amp; Adena Wallet broadcasting.</p>
-      </div>
-      <div class="header-right">
-        <div class="badges">
-          <span class="badge">15 AST Rules + PARSE-ERR</span>
-          <span class="badge ok" id="healthBadge">Engine: loading Go WASM…</span>
-          <button id="connectAdenaBtn" class="adena">Connect Adena Wallet</button>
-        </div>
-        <div class="wallet-status" id="walletStatus">Adena: not connected · Registry: <a href="https://onyx.testnets.gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad" target="_blank" rel="noopener">gno.land/r/g1zt…/ironclad</a></div>
-      </div>
-    </header>
-
-    <section class="stats-strip">
-      <div class="stat"><div class="k">On-Chain Attestations</div><div class="v ok" id="statAttest">—</div></div>
-      <div class="stat"><div class="k">Packages Audited</div><div class="v" id="statPkgs">—</div></div>
-      <div class="stat"><div class="k">Registered Auditors</div><div class="v" id="statAuditors">—</div></div>
-      <div class="stat"><div class="k">Challenges Logged</div><div class="v" id="statChallenges">—</div></div>
-      <div class="stat"><div class="k">onyx-1 Block Height</div><div class="v" id="statHeight">—</div></div>
-    </section>
-
-    <nav class="tabs">
-      <button class="tab-btn active" data-tab="registry">1. Live onyx-1 Registry &amp; WASM Verifier</button>
-      <button class="tab-btn" data-tab="scanner">2. Live Package Scanner &amp; Adena Attest</button>
-      <button class="tab-btn" data-tab="playground">3. Threat-Class Exploit &amp; Auto-Fix Lab</button>
-    </nav>
-
-    <!-- TAB 1: LIVE ON-CHAIN REGISTRY + TRUSTLESS WASM VERIFICATION -->
-    <section id="tab-registry" class="tab-panel active">
-      <div class="card">
-        <h2>
-          <span>Live <code>onyx-1</code> On-Chain Attestation Registry</span>
-          <span style="display:flex;gap:8px;flex-wrap:wrap">
-            <button id="verifyAllWasmBtn">Re-Verify All Live in WASM</button>
-            <button id="registerAuditorBtn" class="adena secondary">Register Auditor (Adena)</button>
-            <button id="refreshRegistryBtn" class="secondary">Refresh Chain</button>
-          </span>
-        </h2>
-        <p class="muted">Every row below is loaded directly from <code>r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:json/attestations</code> via ABCI RPC. Click <strong>Verify WASM</strong> to fetch the live contract source via <code>vm/qfile</code>, re-run deterministic <code>ironclad.wasm</code> in your browser, and verify the on-chain SHA-256 <code>SourceHash</code>, <code>ReportDigest</code>, and <code>AttestDigest</code> bit-for-bit.</p>
-
-        <div id="registerAuditorBox" class="modal-inline">
-          <h3 style="margin-top:0">Register Your On-Chain Auditor Profile (via Adena Wallet)</h3>
-          <div class="row">
-            <div class="field"><label>Auditor Handle</label><input id="audHandleInput" placeholder="e.g. GnoSecurityLab" /></div>
-            <div class="field"><label>Bio</label><input id="audBioInput" placeholder="Deterministic AST security reviewer on onyx-1" /></div>
-            <div class="field"><label>Website URL (optional)</label><input id="audUrlInput" placeholder="https://github.com/yourhandle" /></div>
-            <button id="submitAuditorBtn" class="adena">Broadcast RegisterAuditor</button>
-            <button id="closeAuditorBtn" class="secondary">Close</button>
-          </div>
-          <pre id="auditorTxOut" style="display:none;margin-top:8px"></pre>
-        </div>
-
-        <div id="challengeBox" class="modal-inline">
-          <h3 style="margin-top:0">Submit Structured Challenge (via Adena Wallet) — Attestation #<span id="chAttIdLabel"></span></h3>
-          <div class="row">
-            <div class="field" style="max-width:210px">
-              <label>Missed Official Rule ID</label>
-              <select id="chRuleSelect">
-                <option value="GNO-TC1A">GNO-TC1A (Class-1a)</option>
-                <option value="GNO-TC1B">GNO-TC1B (Class-1b)</option>
-                <option value="GNO-TC2">GNO-TC2 (Class-2)</option>
-                <option value="GNO-TC3">GNO-TC3 (Class-3)</option>
-                <option value="GNO-TC4">GNO-TC4 (Class-4)</option>
-                <option value="GNO-SEC01">GNO-SEC01</option>
-                <option value="GNO-SEC02">GNO-SEC02</option>
-                <option value="GNO-SEC03">GNO-SEC03</option>
-                <option value="GNO-SEC04">GNO-SEC04</option>
-                <option value="GNO-SEC05">GNO-SEC05</option>
-                <option value="GNO-SEC06">GNO-SEC06</option>
-                <option value="GNO-SEC07">GNO-SEC07</option>
-                <option value="AVL001">AVL001</option>
-                <option value="GLOBAL001">GLOBAL001</option>
-                <option value="RENDER001">RENDER001</option>
-              </select>
-            </div>
-            <div class="field"><label>Technical Challenge Reason (evidence SHA-256 auto-computed via WebCrypto)</label><input id="chReasonInput" placeholder="Describe missed finding file:line and exploit path" /></div>
-            <button id="submitChallengeBtn" class="warn-btn">Broadcast ChallengeAttestation</button>
-            <button id="closeChallengeBtn" class="secondary">Close</button>
-          </div>
-          <pre id="challengeTxOut" style="display:none;margin-top:8px"></pre>
-        </div>
-
-        <div style="overflow-x:auto">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Package / Realm</th>
-                <th>Grade</th>
-                <th>Findings (C/H/M/L)</th>
-                <th>Block</th>
-                <th>Status</th>
-                <th>Trustless WASM Proof</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="registryTableBody">
-              <tr><td colspan="8" class="muted">Loading live onyx-1 attestations…</td></tr>
-            </tbody>
-          </table>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div>
+          <div class="brand-name">GNOSENTINEL</div>
+          <div class="brand-sub">SECURITY PLATFORM</div>
         </div>
       </div>
-    </section>
 
-    <!-- TAB 2: LIVE PACKAGE SCANNER & ADENA ATTEST -->
-    <section id="tab-scanner" class="tab-panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Scan Any Live On-Chain Package (<code>vm/qfile</code>)</h2>
-          <p class="muted">Fetches every non-test <code>.gno</code> file directly from the chain over ABCI RPC, runs the exact Go AST engine compiled to WebAssembly, and lets you publish a signed attestation via Adena Wallet or export SARIF v2.1.0.</p>
-          <div class="row">
-            <div class="field"><label for="rpcInput">Gno RPC URL</label><input id="rpcInput" value="https://rpc.onyx.testnets.gno.land:443" /></div>
-            <div class="field"><label for="pkgInput">Package / Realm Path</label><input id="pkgInput" value="gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad" /></div>
-          </div>
-          <div class="chips" id="quickPkgChips">
-            <span class="chip" data-pkg="gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad">r/.../ironclad (A+)</span>
-            <span class="chip" data-pkg="gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/tollgate/v2">r/.../tollgate/v2 (A+)</span>
-            <span class="chip" data-pkg="gno.land/r/sys/namereg/v0">r/sys/namereg/v0 (A)</span>
-            <span class="chip" data-pkg="gno.land/r/gnoland/wugnot">r/gnoland/wugnot (A)</span>
-            <span class="chip" data-pkg="gno.land/r/sys/params">r/sys/params (A)</span>
-            <span class="chip" data-pkg="gno.land/r/sys/validators/v2">r/sys/validators/v2 (B)</span>
-            <span class="chip" data-pkg="gno.land/r/gnoland/blog">r/gnoland/blog (D)</span>
-            <span class="chip" data-pkg="gno.land/r/sys/users">r/sys/users (D)</span>
-            <span class="chip" data-pkg="gno.land/r/gov/dao">r/gov/dao (F)</span>
-            <span class="chip" data-pkg="gno.land/r/gnoland/boards2/v0">r/gnoland/boards2/v0 (F)</span>
-          </div>
-          <div class="row">
-            <button id="scanRemoteBtn">Fetch &amp; Scan Live Realm</button>
-            <button id="publishAdenaBtn" class="adena" disabled>Publish Attestation (Adena)</button>
-            <button id="exportSarifBtn" class="secondary" disabled>Download SARIF v2.1.0</button>
-            <button id="exportJsonBtn" class="secondary" disabled>Download JSON</button>
-          </div>
-          <pre id="publishTxOut" style="display:none;margin-bottom:12px"></pre>
-          <h3>Live On-Chain Certificate &amp; Reproducible CLI Command</h3>
-          <pre id="attestationBox">Select a live realm above and click "Fetch &amp; Scan Live Realm".</pre>
+      <nav class="main-nav" aria-label="Primary navigation">
+        <button class="nav-item active" data-view="command">
+          <span class="nav-icon">⌘</span><span>Command Center</span>
+        </button>
+        <button class="nav-item" data-view="scanner">
+          <span class="nav-icon">◎</span><span>Security Scanner</span>
+        </button>
+        <button class="nav-item" data-view="lab">
+          <span class="nav-icon">◇</span><span>Exploit Lab</span>
+        </button>
+        <button class="nav-item" data-view="registry">
+          <span class="nav-icon">▣</span><span>Attestation Registry</span>
+        </button>
+        <button class="nav-item" data-view="wallet">
+          <span class="nav-icon">◈</span><span>Wallet &amp; Identity</span>
+        </button>
+        <button class="nav-item" data-view="rules">
+          <span class="nav-icon">≡</span><span>System &amp; Rules</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="network-state">
+          <span class="status-dot amber" id="sidebarNetworkDot"></span>
+          <div><strong id="sidebarNetwork">onyx-1</strong><small id="sidebarNetworkStatus">Checking RPC</small></div>
         </div>
+        <button class="icon-button sidebar-close" id="sidebarClose" aria-label="Close navigation">×</button>
+      </div>
+    </aside>
 
-        <div class="card">
-          <h2>Audit Verdict &amp; AST Findings</h2>
-          <div class="score-banner" id="scoreBanner">
-            <div class="grade-box" id="gradeBox">—</div>
-            <div>
-              <div style="font-weight:700;font-size:1.05rem" id="verdictTitle">Ready to scan</div>
-              <div class="muted" id="verdictMeta">Select a live realm on onyx-1 or click any row from Tab 1.</div>
-              <div class="muted mono" style="font-size:0.74rem;margin-top:4px" id="digestLine"></div>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="icon-button menu-button" id="menuButton" aria-label="Open navigation">☰</button>
+        <div class="breadcrumb"><span>GnoSentinel</span><b>/</b><strong id="breadcrumbTitle">Command Center</strong></div>
+        <div class="topbar-actions">
+          <div class="engine-status" id="engineStatus"><span class="status-dot"></span><span>Engine loading</span></div>
+          <button class="wallet-button" id="connectAdenaBtn">Connect Adena</button>
+        </div>
+      </header>
+
+      <div class="view-container">
+        <section class="view active" id="view-command">
+          <div class="page-heading">
+            <div><p class="eyebrow">SYSTEM OVERVIEW</p><h1>Command Center</h1></div>
+            <div class="heading-actions"><button class="button secondary" id="refreshCommandBtn">Refresh</button><button class="button primary" data-go-scanner>Run security scan</button></div>
+          </div>
+
+          <div class="status-grid">
+            <article class="status-card"><div class="status-card-label">Analyzer engine</div><div class="status-card-value" id="commandEngine">Loading</div><small id="commandEngineDetail">Initializing WASM</small></article>
+            <article class="status-card"><div class="status-card-label">Network</div><div class="status-card-value" id="commandNetwork">onyx-1</div><small id="commandNetworkDetail">Checking connection</small></article>
+            <article class="status-card"><div class="status-card-label">Adena wallet</div><div class="status-card-value" id="commandWallet">Disconnected</div><small id="commandWalletDetail">No account connected</small></article>
+            <article class="status-card"><div class="status-card-label">Registry</div><div class="status-card-value" id="commandRegistry">—</div><small id="commandRegistryDetail">Loading attestations</small></article>
+          </div>
+
+          <div class="severity-grid">
+            <article class="metric-panel critical"><span>CRITICAL</span><strong id="metricCritical">—</strong><small>Current result set</small></article>
+            <article class="metric-panel high"><span>HIGH</span><strong id="metricHigh">—</strong><small>Current result set</small></article>
+            <article class="metric-panel medium"><span>MEDIUM</span><strong id="metricMedium">—</strong><small>Current result set</small></article>
+            <article class="metric-panel low"><span>LOW</span><strong id="metricLow">—</strong><small>Current result set</small></article>
+          </article>
+
+          <div class="command-grid">
+            <section class="panel">
+              <div class="panel-header"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Scan history</h2></div><button class="text-button" data-go-scanner>Open scanner</button></div>
+              <div class="table-wrap"><table><thead><tr><th>Target</th><th>Grade</th><th>Findings</th><th>Status</th></tr></thead><tbody id="recentScansBody"><tr><td colspan="4" class="empty-state">No local scans yet</td></tr></tbody></table></div>
+            </section>
+            <section class="panel">
+              <div class="panel-header"><div><p class="eyebrow">ON-CHAIN</p><h2>Recent attestations</h2></div><button class="text-button" data-go-registry>View registry</button></div>
+              <div class="table-wrap"><table><thead><tr><th>Package</th><th>Grade</th><th>Status</th></tr></thead><tbody id="recentAttestationsBody"><tr><td colspan="3" class="empty-state">Loading registry</td></tr></tbody></table></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="view-scanner">
+          <div class="page-heading"><div><p class="eyebrow">ANALYSIS WORKBENCH</p><h1>Security Scanner</h1></div><div class="heading-actions"><button class="button secondary" id="clearScannerBtn">Clear</button><button class="button primary" id="scanRemoteTopBtn">Scan package</button></div></div>
+          <div class="scanner-layout">
+            <aside class="panel scanner-controls">
+              <div class="segmented" role="tablist"><button class="segmented-button active" data-scan-mode="source">Source</button><button class="segmented-button" data-scan-mode="remote">Live package</button></div>
+              <div id="sourceScanControls">
+                <label for="sourceTarget">Package label</label><input id="sourceTarget" value="gno.land/r/sandbox/contract">
+                <label for="sourceEditor">Gno source</label><textarea id="sourceEditor" spellcheck="false" rows="18" placeholder="package demo"></textarea>
+              </div>
+              <div id="remoteScanControls" hidden>
+                <label for="rpcInput">RPC endpoint</label><input id="rpcInput" value="https://rpc.onyx.testnets.gno.land:443">
+                <label for="pkgInput">Package or realm path</label><input id="pkgInput" value="gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad">
+              </div>
+              <button class="button primary full" id="runScannerBtn">Run analysis</button>
+              <div class="export-row"><button class="button secondary" id="exportSarifBtn" disabled>SARIF</button><button class="button secondary" id="exportJsonBtn" disabled>JSON</button></div>
+              <button class="button secondary full" id="publishAdenaBtn" disabled style="margin-top:8px">Publish attestation</button>
+            </aside>
+            <div class="scanner-results">
+              <section class="verdict-panel panel">
+                <div class="grade-display" id="gradeDisplay">—</div>
+                <div class="verdict-copy"><p class="eyebrow">ANALYSIS RESULT</p><h2 id="verdictTitle">Ready to scan</h2><div id="verdictMeta">No result generated</div><div class="digest-row" id="digestLine"></div></div>
+              </section>
+              <section class="panel findings-panel">
+                <div class="panel-header"><div><p class="eyebrow">DETECTED FINDINGS</p><h2>Finding stream</h2></div><div class="finding-filter" id="findingFilter"><button class="filter active" data-severity="ALL">All</button><button class="filter" data-severity="CRITICAL">Critical</button><button class="filter" data-severity="HIGH">High</button><button class="filter" data-severity="MEDIUM">Medium</button><button class="filter" data-severity="LOW">Low</button></div></div>
+                <div id="findingsList" class="findings-list"><div class="empty-state large">Run a source or remote package scan to inspect findings.</div></div>
+              </section>
             </div>
           </div>
-          <div id="findingsList"></div>
-        </div>
-      </div>
-    </section>
+        </section>
 
-    <!-- TAB 3: INTERACTIVE THREAT-CLASS EXPLOIT & AUTO-FIX SANDBOX -->
-    <section id="tab-playground" class="tab-panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Interactive Gno Threat-Class Exploit &amp; Safe-Patch Lab</h2>
-          <p class="muted">Pick any official Gno.land Threat-Class scenario, inspect the highlighted vulnerable AST lines, or edit freely — then click <strong>Apply Safe Gno Patch</strong> to watch Go WASM re-grade the contract to <strong>A+ (100/100)</strong> in milliseconds.</p>
-          <div class="chips" id="scenarioChips"></div>
-          <div class="row">
-            <button id="scanSourceBtn">Analyze Code in WASM</button>
-            <button id="applyFixBtn" class="warn-btn">Apply Safe Gno Patch → Re-Scan</button>
-            <button id="restoreVulnBtn" class="secondary">Restore Vulnerable Code</button>
+        <section class="view" id="view-lab">
+          <div class="page-heading"><div><p class="eyebrow">STATIC VALIDATION</p><h1>Exploit Lab</h1></div><span class="environment-badge">WASM sandbox · no execution</span></div>
+          <div class="lab-layout">
+            <aside class="panel scenario-panel"><div class="panel-header"><h2>Security scenarios</h2></div><div id="scenarioList" class="scenario-list"></div></aside>
+            <section class="panel lab-editor"><div class="panel-header"><div><p class="eyebrow">SOURCE</p><h2 id="scenarioTitle">Select a scenario</h2></div><div><button class="button secondary" id="restoreScenarioBtn">Restore</button><button class="button primary" id="applySafeScenarioBtn">Apply safe variant</button></div></div><textarea id="labEditor" spellcheck="false"></textarea></section>
+            <section class="panel lab-result"><div class="panel-header"><div><p class="eyebrow">DETERMINISTIC RESULT</p><h2 id="labVerdict">Ready</h2></div><div class="grade-display small" id="labGrade">—</div></div><div class="code-view" id="labCodeView"></div><div id="labFindings" class="lab-findings"></div></section>
           </div>
-          <textarea id="sourceArea" spellcheck="false"></textarea>
-        </div>
+        </section>
 
-        <div class="card">
-          <h2>Live AST Line Highlighting &amp; Sandbox Verdict</h2>
-          <div class="score-banner">
-            <div class="grade-box" id="sbGradeBox">—</div>
-            <div>
-              <div style="font-weight:700;font-size:1.02rem" id="sbVerdictTitle">Select a scenario</div>
-              <div class="muted" id="sbVerdictMeta">Instant in-browser Go AST analysis via ironclad.wasm</div>
-            </div>
+        <section class="view" id="view-registry">
+          <div class="page-heading"><div><p class="eyebrow">ONYX-1</p><h1>Attestation Registry</h1></div><div class="heading-actions"><button class="button secondary" id="refreshRegistryBtn">Refresh chain</button><button class="button primary" id="verifyAllRegistryBtn">Verify visible records</button></div></div>
+          <div class="registry-summary status-grid">
+            <article class="status-card"><div class="status-card-label">Attestations</div><div class="status-card-value" id="registryAttestationCount">—</div><small id="registryHeight">Block height unavailable</small></article>
+            <article class="status-card"><div class="status-card-label">Packages</div><div class="status-card-value" id="registryPackageCount">—</div><small>Distinct package targets</small></article>
+            <article class="status-card"><div class="status-card-label">Auditors</div><div class="status-card-value" id="registryAuditorCount">—</div><small>Registered identities</small></article>
+            <article class="status-card"><div class="status-card-label">Challenges</div><div class="status-card-value" id="registryChallengeCount">—</div><small>Recorded challenges</small></article>
           </div>
-          <div class="code-view" id="sbCodeHighlight"></div>
-          <h3 style="margin-top:12px">Detected Vulnerabilities &amp; Remediations</h3>
-          <div id="sbFindingsList"></div>
-        </div>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">LIVE RECORDS</p><h2>On-chain certificates</h2></div></div><div class="table-wrap"><table><thead><tr><th>ID</th><th>Package</th><th>Analyzer</th><th>Grade</th><th>Findings C/H/M/L</th><th>Status</th><th>Verification</th><th>Action</th></tr></thead><tbody id="registryTableBody"><tr><td colspan="8" class="empty-state">Loading live attestations</td></tr></tbody></table></div></section>
+        </section>
+
+        <section class="view" id="view-wallet">
+          <div class="page-heading"><div><p class="eyebrow">IDENTITY</p><h1>Wallet &amp; Identity</h1></div></div>
+          <div class="wallet-layout">
+            <section class="panel wallet-card"><div class="wallet-symbol">GS</div><p class="eyebrow">ADENA WALLET</p><h2 id="walletStatusTitle">Not connected</h2><p id="walletStatusDetail">Connect Adena to use on-chain attestation actions.</p><button class="button primary full" id="walletConnectBtn">Connect Adena</button><button class="button secondary full" id="walletSwitchBtn" hidden>Switch to onyx-1</button></section>
+            <section class="panel"><div class="panel-header"><div><p class="eyebrow">CONNECTION DETAILS</p><h2>Account state</h2></div><span class="badge neutral" id="walletNetworkBadge">Unknown network</span></div><dl class="detail-list"><div><dt>Address</dt><dd id="walletAddress">Not available</dd></div><div><dt>Chain</dt><dd id="walletChain">Not available</dd></div><div><dt>RPC</dt><dd id="walletRpc">Not available</dd></div><div><dt>Coins</dt><dd id="walletCoins">Not available</dd></div></dl></section>
+          </div>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">ACTIVITY</p><h2>Relevant on-chain activity</h2></div></div><div id="walletActivity" class="empty-state large">No transaction activity recorded in this session.</div></section>
+        </section>
+
+        <section class="view" id="view-rules">
+          <div class="page-heading"><div><p class="eyebrow">ENGINE CONFIGURATION</p><h1>System &amp; Rules</h1></div><div class="heading-actions"><span class="badge neutral" id="ruleCountBadge">Loading rules</span></div></div>
+          <div class="system-grid">
+            <section class="panel"><div class="panel-header"><div><p class="eyebrow">SERVICE STATUS</p><h2>Runtime</h2></div></div><dl class="detail-list" id="systemStatusList"><div><dt>Analyzer</dt><dd>Loading</dd></div><div><dt>HTTP API</dt><dd>Checking</dd></div><div><dt>WASM</dt><dd>Checking</dd></div><div><dt>Registry RPC</dt><dd>Checking</dd></div></dl></section>
+            <section class="panel rule-catalog"><div class="panel-header"><div><p class="eyebrow">DETECTION CATALOGUE</p><h2>Security rules</h2></div></div><div id="rulesList" class="rules-list"><div class="empty-state">Loading rules</div></div></section>
+          </div>
+        </section>
       </div>
-    </section>
+    </main>
   </div>
+
   <script src="wasm_exec.js"></script>
   <script src="adena.js"></script>
   <script src="app.js"></script>
