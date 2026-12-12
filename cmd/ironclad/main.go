@@ -12,12 +12,13 @@ import (
 	"strings"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/attestation"
 	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "Usage: ironclad <scan|rules|mcp> [flags] <dir-or-pkgpath>")
+		fmt.Fprintln(os.Stderr, "Usage: ironclad <scan|verify|rules|mcp> [flags] <dir-or-pkgpath>")
 		os.Exit(1)
 	}
 	switch os.Args[1] {
@@ -27,10 +28,66 @@ func main() {
 		}
 	case "scan":
 		runScan(os.Args[2:])
+	case "verify":
+		runVerify(os.Args[2:])
 	case "mcp":
 		runMCP(os.Args[2:])
 	default:
 		fmt.Fprintln(os.Stderr, "Unknown subcommand:", os.Args[1])
+		os.Exit(1)
+	}
+}
+
+func runVerify(args []string) {
+	fs := flag.NewFlagSet("verify", flag.ExitOnError)
+	remote := fs.String("remote", "https://rpc.onyx.testnets.gno.land:443", "Gno RPC URL for registry and source queries")
+	realm := fs.String("realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad", "Deployed Ironclad registry realm path")
+	chainID := fs.String("chain-id", "onyx-1", "Chain ID used for V1 attestation digest recomputation")
+	format := fs.String("format", "text", "Output format: text | json")
+	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
+	_ = fs.Parse(args)
+
+	if fs.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "Missing target package path")
+		os.Exit(1)
+	}
+
+	policy := rpcpolicy.DefaultPolicy()
+	if *allowLoopback {
+		policy = rpcpolicy.LocalDevelopmentPolicy()
+	}
+	result, err := attestation.VerifyRemote(
+		context.Background(),
+		*remote,
+		*realm,
+		fs.Arg(0),
+		*chainID,
+		policy,
+	)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "verification failed: %v\n", err)
+		os.Exit(1)
+	}
+
+	switch *format {
+	case "json":
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(result)
+	default:
+		fmt.Printf("Overall             : %s\n", result.Overall)
+		fmt.Printf("Verified match      : %v\n", result.VerifiedMatch)
+		fmt.Printf("Format              : %s\n", result.FormatVersion)
+		fmt.Printf("Structural validity : %s — %s\n", result.StructuralValidity.Status, result.StructuralValidity.Message)
+		fmt.Printf("Digest integrity    : %s — %s\n", result.DigestIntegrity.Status, result.DigestIntegrity.Message)
+		fmt.Printf("Registry integrity  : %s — %s\n", result.RegistryIntegrity.Status, result.RegistryIntegrity.Message)
+		fmt.Printf("Source availability : %s — %s\n", result.SourceAvailability.Status, result.SourceAvailability.Message)
+		fmt.Printf("Reproducibility     : %s — %s\n", result.Reproducibility.Status, result.Reproducibility.Message)
+		fmt.Printf("Report metadata     : %s — %s\n", result.ReportMetadata.Status, result.ReportMetadata.Message)
+		fmt.Printf("Summary consistency : %s — %s\n", result.SummaryConsistency.Status, result.SummaryConsistency.Message)
+	}
+
+	if result.Overall != attestation.OverallVerified {
 		os.Exit(1)
 	}
 }

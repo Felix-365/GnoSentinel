@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/attestation"
 	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
@@ -82,13 +83,28 @@ func TestMCPVerifyAttestationMatchAndTamper(t *testing.T) {
 				d = strings.Repeat("0", 64)
 			}
 			b, _ := json.Marshal(map[string]any{
-				"id":           1,
-				"pkgPath":      target,
-				"sourceHash":   rep.SourceHash,
-				"reportDigest": rep.ReportDigest,
-				"digest":       d,
-				"grade":        rep.Grade,
-				"score":        rep.Score,
+				"id":              1,
+				"auditor":         "g1auditor",
+				"targetPkgPath":   target,
+				"sourceHash":      rep.SourceHash,
+				"reportDigest":    rep.ReportDigest,
+				"digest":          d,
+				"analyzerVersion": rep.AnalyzerVersion,
+				"critical":        rep.Counts.Critical,
+				"high":            rep.Counts.High,
+				"medium":          rep.Counts.Medium,
+				"low":             rep.Counts.Low,
+				"info":            rep.Counts.Info,
+				"grade":           rep.Grade,
+				"score":           rep.Score,
+				"rulesTriggered":  strings.Join(rep.RulesTriggered, ","),
+				"summary":         "clean pass",
+				"reportUrl":       "",
+				"height":          1,
+				"status":          "valid",
+				"revokeReason":    "",
+				"challengeCount":  0,
+				"openChallenges":  0,
 			})
 			payload = string(b)
 		default:
@@ -115,13 +131,13 @@ func TestMCPVerifyAttestationMatchAndTamper(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"pkgPath": target})
 
 	out, isErr := executeMCPTool(context.Background(), "ironclad_verify_attestation", args, cfg)
-	if isErr || !out.(map[string]any)["verifiedMatch"].(bool) {
+	if isErr || !out.(attestation.VerificationResult).VerifiedMatch {
 		t.Fatalf("expected verifiedMatch=true, got err=%v out=%+v", isErr, out)
 	}
 
 	tampered = true
 	out2, isErr2 := executeMCPTool(context.Background(), "ironclad_verify_attestation", args, cfg)
-	if isErr2 || out2.(map[string]any)["verifiedMatch"].(bool) {
+	if isErr2 || out2.(attestation.VerificationResult).VerifiedMatch {
 		t.Fatalf("expected tampered verifiedMatch=false, got err=%v out=%+v", isErr2, out2)
 	}
 }

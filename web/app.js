@@ -272,7 +272,9 @@ async function initWASM() {
     if (!res.ok) return false;
     const mod = await WebAssembly.instantiateStreaming(res, go.importObject);
     go.run(mod.instance);
-    wasmReady = typeof window.ironcladAnalyzeWASM === "function";
+    wasmReady =
+      typeof window.ironcladAnalyzeWASM === "function" &&
+      typeof window.ironcladVerifyWASM === "function";
     return wasmReady;
   } catch (e) {
     console.warn("WASM init failed:", e);
@@ -283,6 +285,14 @@ async function initWASM() {
 function runWASMAnalyze(target, chainId, filesMap) {
   if (!wasmReady) throw new Error("Go WASM engine is still initializing — please retry in a moment.");
   const raw = window.ironcladAnalyzeWASM(target, chainId, JSON.stringify(filesMap));
+  const parsed = JSON.parse(raw);
+  if (parsed.error) throw new Error(parsed.error);
+  return parsed;
+}
+
+function runWASMVerify(input) {
+  if (!wasmReady) throw new Error("Go WASM engine is still initializing — please retry in a moment.");
+  const raw = window.ironcladVerifyWASM(JSON.stringify(input));
   const parsed = JSON.parse(raw);
   if (parsed.error) throw new Error(parsed.error);
   return parsed;
@@ -429,19 +439,32 @@ window.verifyRowWasm = async function (attId) {
   if (!a) return;
   const cell = $(`wasm-proof-${attId}`);
   cell.innerHTML = `<span class="badge">Fetching vm/qfile…</span>`;
+  const rpc = $("rpcInput").value.trim() || DEFAULT_RPC;
+  let files = {};
+  let sourceError = "";
   try {
-    const rpc = $("rpcInput").value.trim() || DEFAULT_RPC;
-    const files = await fetchRemoteFilesClient(rpc, a.targetPkgPath);
-    const out = runWASMAnalyze(a.targetPkgPath, CHAIN_ID, files);
-    const match =
-      out.report.sourceHash === a.sourceHash &&
-      out.report.reportDigest === a.reportDigest &&
-      out.attestationDigest === a.digest;
-    if (match) {
-      cell.innerHTML = `<span class="badge ok" title="SourceSHA256, ReportDigest & AttestDigest match bit-for-bit">VERIFIED ✓ (${out.report.filesScanned} files)</span>`;
-    } else {
-      cell.innerHTML = `<span class="badge bad" title="On-chain digest mismatch">MISMATCH ✗</span>`;
-    }
+    files = await fetchRemoteFilesClient(rpc, a.targetPkgPath);
+  } catch (err) {
+    sourceError = err.message;
+  }
+  try {
+    const result = runWASMVerify({
+      chainId: CHAIN_ID,
+      pkgPath: a.targetPkgPath,
+      record: a,
+      recordAvailable: true,
+      sourceFiles: files,
+      sourceAvailable: !sourceError,
+      sourceError,
+    });
+    const status = result.overall;
+    const className = status === "verified" ? "ok" : status === "partial" ? "warn" : "bad";
+    const title = [
+      result.digestIntegrity.message,
+      result.sourceAvailability.message,
+      result.reproducibility.message,
+    ].join(" | ");
+    cell.innerHTML = `<span class="badge ${className}" title="${esc(title)}">${esc(status.toUpperCase())}</span>`;
   } catch (err) {
     cell.innerHTML = `<span class="badge bad">${esc(err.message.slice(0, 40))}</span>`;
   }
@@ -549,9 +572,18 @@ function renderScannerResult(data) {
 
   if (data.onChainAttestation && !data.onChainAttestation.error) {
     const oc = data.onChainAttestation;
-    const match = oc.sourceHash === rep.sourceHash && oc.reportDigest === rep.reportDigest && oc.digest === data.attestationDigest;
+    const verification = runWASMVerify({
+      chainId: CHAIN_ID,
+      pkgPath: rep.target,
+      record: oc,
+      recordAvailable: true,
+      sourceFiles: data.sourceFiles,
+      sourceAvailable: true,
+      sourceError: "",
+    });
     $("attestationBox").textContent =
-      `ON-CHAIN MATCH: ${match ? "CRYPTOGRAPHICALLY VERIFIED ✓ (SourceHash + ReportDigest + AttestDigest identical)" : "DIFFERS FROM LATEST ON-CHAIN RECORD"}\n\n` +
+      `V1 VERIFICATION: ${verification.overall.toUpperCase()} (${verification.digestIntegrity.status}; ${verification.reproducibility.status})\n` +
+      `${verification.digestIntegrity.message}\n${verification.reproducibility.message}\n\n` +
       JSON.stringify(oc, null, 2) +
       `\n\nReproduce via CLI:\n${cliCmd}`;
   } else {
@@ -571,6 +603,7 @@ async function scanRemote() {
   try {
     const files = await fetchRemoteFilesClient(rpc, pkg);
     const out = runWASMAnalyze(pkg, CHAIN_ID, files);
+    out.sourceFiles = files;
     try {
       const attRaw = await abciQuery(rpc, "vm/qrender", `${IRONCLAD_REALM}:json/pkg/${pkg.replace(/^\/+|\/+$/g, "")}`);
       out.onChainAttestation = JSON.parse(attRaw);

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/attestation"
 	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
@@ -141,7 +142,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 					},
 					{
 						"name":        "ironclad_verify_attestation",
-						"description": "Trustlessly verify an on-chain Ironclad attestation by querying r/.../ironclad json/pkg/<pkgPath>, independently fetching live chain source via vm/qfile, re-running deterministic AST analysis, and checking byte-for-byte SHA-256 digest equality.",
+						"description": "Verify a V1 Ironclad registry record by checking structure, digest integrity, registry target/status, and source reproduction when available. Returns distinct verified, partial, mismatch, invalid, and unavailable outcomes.",
 						"inputSchema": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
@@ -266,43 +267,11 @@ func executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage, c
 		realm := firstNonEmpty(a.IroncladRealm, cfg.Realm)
 		chainID := firstNonEmpty(a.ChainID, cfg.ChainID)
 
-		attRaw, err := analyzer.FetchRemoteAttestationWithPolicy(ctx, rpc, realm, a.PkgPath, policy)
+		result, err := attestation.VerifyRemote(ctx, rpc, realm, a.PkgPath, chainID, policy)
 		if err != nil {
 			return map[string]any{"error": "fetch on-chain attestation: " + err.Error()}, true
 		}
-		var onChain map[string]any
-		if err := json.Unmarshal([]byte(attRaw), &onChain); err != nil {
-			return map[string]any{"error": "decode on-chain attestation: " + err.Error()}, true
-		}
-		if _, notFound := onChain["error"]; notFound {
-			return map[string]any{"verifiedMatch": false, "reason": "no on-chain attestation found", "onChain": onChain}, false
-		}
-		files, err := analyzer.FetchRemotePackageWithPolicy(ctx, rpc, a.PkgPath, policy)
-		if err != nil {
-			return map[string]any{"error": "fetch remote package source: " + err.Error()}, true
-		}
-		rep := analyzer.AnalyzeSources(a.PkgPath, files)
-		recomputedDigest := analyzer.AttestationDigest(chainID, rep.Target, rep.SourceHash, rep.ReportDigest, rep.AnalyzerVersion, rep.Counts)
-
-		onSource, _ := onChain["sourceHash"].(string)
-		onReport, _ := onChain["reportDigest"].(string)
-		onDigest, _ := onChain["digest"].(string)
-		if onDigest == "" {
-			onDigest, _ = onChain["attestDigest"].(string)
-		}
-		match := onSource == rep.SourceHash && onReport == rep.ReportDigest && onDigest == recomputedDigest
-
-		return map[string]any{
-			"verifiedMatch":    match,
-			"pkgPath":          a.PkgPath,
-			"chainId":          chainID,
-			"recomputedSource": rep.SourceHash,
-			"recomputedReport": rep.ReportDigest,
-			"recomputedDigest": recomputedDigest,
-			"grade":            rep.Grade,
-			"score":            rep.Score,
-			"onChain":          onChain,
-		}, false
+		return result, false
 
 	default:
 		return map[string]any{"error": fmt.Sprintf("unknown tool: %s", name)}, true

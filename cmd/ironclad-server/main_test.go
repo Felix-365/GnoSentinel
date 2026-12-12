@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/attestation"
 	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
@@ -107,5 +109,91 @@ func TestRemoteScanHandlerRejectsLoopbackBeforeConnection(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "unsupported RPC destination") {
 		t.Fatalf("unexpected response: %s", rec.Body.String())
+	}
+}
+
+func TestVerificationHandlerUsesSharedVerifier(t *testing.T) {
+	const target = "gno.land/r/demo/safe"
+	const source = "package safe\n\nfunc Hello() string { return \"ok\" }\n"
+	const realm = "gno.land/r/test/ironclad"
+
+	report := analyzer.AnalyzeSources(target, map[string]string{"safe.gno": source})
+	digest := analyzer.AttestationDigest("onyx-1", target, report.SourceHash, report.ReportDigest, report.AnalyzerVersion, report.Counts)
+	record, _ := json.Marshal(map[string]any{
+		"id":              1,
+		"auditor":         "g1auditor",
+		"targetPkgPath":   target,
+		"sourceHash":      report.SourceHash,
+		"reportDigest":    report.ReportDigest,
+		"digest":          digest,
+		"analyzerVersion": report.AnalyzerVersion,
+		"critical":        report.Counts.Critical,
+		"high":            report.Counts.High,
+		"medium":          report.Counts.Medium,
+		"low":             report.Counts.Low,
+		"info":            report.Counts.Info,
+		"score":           report.Score,
+		"grade":           report.Grade,
+		"rulesTriggered":  strings.Join(report.RulesTriggered, ","),
+		"summary":         "clean pass",
+		"reportUrl":       "",
+		"height":          1,
+		"status":          "valid",
+		"revokeReason":    "",
+		"challengeCount":  0,
+		"openChallenges":  0,
+	})
+
+	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		qPath := strings.Trim(r.URL.Query().Get("path"), `"`)
+		rawHex := strings.TrimPrefix(r.URL.Query().Get("data"), "0x")
+		argBytes, _ := hex.DecodeString(rawHex)
+		arg := string(argBytes)
+
+		var payload string
+		switch {
+		case qPath == "vm/qfile" && arg == target:
+			payload = "safe.gno\n"
+		case qPath == "vm/qfile" && arg == target+"/safe.gno":
+			payload = source
+		case qPath == "vm/qrender" && strings.HasSuffix(arg, ":json/pkg/"+target):
+			payload = string(record)
+		default:
+			http.Error(w, "unexpected query", http.StatusNotFound)
+			return
+		}
+
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"result": map[string]any{
+				"response": map[string]any{
+					"ResponseBase": map[string]any{
+						"Data": base64.StdEncoding.EncodeToString([]byte(payload)),
+					},
+				},
+			},
+		})
+	}))
+	defer rpc.Close()
+
+	handler := newHandler(
+		"https://rpc.onyx.testnets.gno.land:443",
+		realm,
+		"",
+		rpcpolicy.LocalDevelopmentPolicy(),
+	)
+	body := []byte(`{"rpc":"` + rpc.URL + `","pkgPath":"` + target + `","chainId":"onyx-1"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/verify/attestation", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var result attestation.VerificationResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Overall != attestation.OverallVerified || !result.VerifiedMatch {
+		t.Fatalf("overall=%q result=%+v", result.Overall, result)
 	}
 }

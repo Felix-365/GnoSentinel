@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/attestation"
 	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
 )
 
@@ -131,11 +132,61 @@ func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy
 		})
 	})
 
+	mux.HandleFunc("POST /api/verify/attestation", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			RPC     string `json:"rpc"`
+			Realm   string `json:"realm"`
+			PkgPath string `json:"pkgPath"`
+			ChainID string `json:"chainId"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request json"})
+			return
+		}
+		if req.RPC == "" {
+			req.RPC = defaultRPC
+		}
+		if req.Realm == "" {
+			req.Realm = attestRealm
+		}
+		if req.PkgPath == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "pkgPath is required"})
+			return
+		}
+		if req.Realm == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "realm is required"})
+			return
+		}
+		if req.ChainID == "" {
+			req.ChainID = "onyx-1"
+		}
+
+		result, err := attestation.VerifyRemote(r.Context(), req.RPC, req.Realm, req.PkgPath, req.ChainID, policy)
+		if err != nil {
+			status := rpcPolicyStatus(err)
+			writeJSON(w, status, map[string]any{"error": rpcpolicy.ErrorCategory(err)})
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	})
+
 	if _, err := os.Stat(webDir); err == nil {
 		mux.Handle("/", http.FileServer(http.Dir(webDir)))
 	}
 
 	return mux
+}
+
+func rpcPolicyStatus(err error) int {
+	if errors.Is(err, rpcpolicy.ErrInvalidRPCURL) ||
+		errors.Is(err, rpcpolicy.ErrUnsupportedRPCDestination) ||
+		errors.Is(err, rpcpolicy.ErrRPCDestinationNotPermitted) {
+		return http.StatusForbidden
+	}
+	if errors.Is(err, rpcpolicy.ErrRPCRequestTimeout) {
+		return http.StatusGatewayTimeout
+	}
+	return http.StatusBadGateway
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

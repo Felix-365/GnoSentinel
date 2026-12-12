@@ -7,6 +7,7 @@ import (
 	"syscall/js"
 
 	"github.com/mevlanayalcin/ironclad/pkg/analyzer"
+	"github.com/mevlanayalcin/ironclad/pkg/attestation"
 )
 
 func analyzeJS(_ js.Value, args []js.Value) any {
@@ -29,7 +30,37 @@ func analyzeJS(_ js.Value, args []js.Value) any {
 	return string(out)
 }
 
+func verifyJS(_ js.Value, args []js.Value) any {
+	if len(args) < 1 {
+		return `{"error":"expected verification JSON"}`
+	}
+	var input struct {
+		ChainID         string            `json:"chainId"`
+		PkgPath         string            `json:"pkgPath"`
+		RecordJSON      json.RawMessage   `json:"record"`
+		RecordAvailable bool              `json:"recordAvailable"`
+		SourceFiles     map[string]string `json:"sourceFiles"`
+		SourceAvailable bool              `json:"sourceAvailable"`
+		SourceError     string            `json:"sourceError"`
+	}
+	if err := json.Unmarshal([]byte(args[0].String()), &input); err != nil {
+		return `{"error":"invalid verification json"}`
+	}
+	result := attestation.VerifyV1(attestation.VerifyInput{
+		ChainID:         input.ChainID,
+		PkgPath:         input.PkgPath,
+		RecordJSON:      input.RecordJSON,
+		RecordAvailable: input.RecordAvailable,
+		SourceFiles:     input.SourceFiles,
+		SourceAvailable: input.SourceAvailable,
+		SourceError:     input.SourceError,
+	})
+	out, _ := json.Marshal(result)
+	return string(out)
+}
+
 func main() {
 	js.Global().Set("ironcladAnalyzeWASM", js.FuncOf(analyzeJS))
+	js.Global().Set("ironcladVerifyWASM", js.FuncOf(verifyJS))
 	select {}
 }
