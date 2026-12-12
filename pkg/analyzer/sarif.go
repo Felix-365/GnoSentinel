@@ -21,7 +21,12 @@ func ToSARIF(rep Report) ([]byte, error) {
 			"shortDescription": map[string]string{"text": m.Title},
 			"fullDescription":  map[string]string{"text": m.Remediation},
 			"helpUri":          helpURI,
-			"properties":       map[string]any{"threatClass": m.ThreatClass, "severity": m.Severity},
+			"properties": map[string]any{
+				"threatClass": m.ThreatClass,
+				"severity":    m.Severity,
+				"confidence":  m.Confidence,
+				"evidence":    m.Evidence,
+			},
 		})
 	}
 	results := make([]map[string]any, 0, len(rep.Findings))
@@ -46,6 +51,10 @@ func ToSARIF(rep Report) ([]byte, error) {
 					"region":           map[string]int{"startLine": f.Line, "startColumn": f.Column},
 				},
 			}},
+			"properties": map[string]any{
+				"confidence": f.Confidence,
+				"evidence":   f.Evidence,
+			},
 		})
 	}
 	doc := map[string]any{
@@ -76,13 +85,13 @@ func ToMarkdown(rep Report) string {
 	b.WriteString(fmt.Sprintf("- **Findings:** Critical `%d` · High `%d` · Medium `%d` · Low `%d` · Info `%d`\n\n",
 		rep.Counts.Critical, rep.Counts.High, rep.Counts.Medium, rep.Counts.Low, rep.Counts.Info))
 	if len(rep.Findings) == 0 {
-		b.WriteString("Zero security findings detected across all 15 Gno Threat-Class & Lint rules.\n")
+		b.WriteString("Zero security findings detected across all 17 Gno Threat-Class & Lint rules (+ PARSE-ERR).\n")
 		return b.String()
 	}
-	b.WriteString("| Severity | Rule | Class | Location | Issue |\n|---|---|---|---|---|\n")
+	b.WriteString("| Severity | Rule | Class | Confidence | Evidence | Location | Issue |\n|---|---|---|---|---|---|---|\n")
 	for _, f := range rep.Findings {
-		b.WriteString(fmt.Sprintf("| `%s` | `%s` | `%s` | `%s:%d` | %s |\n",
-			f.Severity, f.RuleID, f.ThreatClass, f.File, f.Line, f.Message))
+		b.WriteString(fmt.Sprintf("| `%s` | `%s` | `%s` | `%s` | `%s` | `%s:%d` | %s |\n",
+			f.Severity, f.RuleID, f.ThreatClass, f.Confidence, f.Evidence, f.File, f.Line, f.Message))
 	}
 	return b.String()
 }

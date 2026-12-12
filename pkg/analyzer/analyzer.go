@@ -90,6 +90,8 @@ func AnalyzeSources(target string, files map[string]string) Report {
 				Column:      1,
 				Remediation: meta.Remediation,
 				Reference:   meta.Reference,
+				Confidence:  meta.Confidence,
+				Evidence:    meta.Evidence,
 			})
 			continue
 		}
@@ -138,10 +140,11 @@ func AnalyzeSources(target string, files map[string]string) Report {
 			case *ast.FuncDecl:
 				if d.Recv == nil && d.Body != nil {
 					funcDecls[d.Name.Name] = d
-					if hasRealmParam(d.Type) && (containsCall(d.Body, "IsCurrent") || containsCall(d.Body, "AssertOriginCall")) {
+					realmParamName := getRealmParamName(d.Type)
+					if hasRealmParam(d.Type) && (hasCurrentGuard(d.Body, realmParamName) || containsCall(d.Body, "AssertOriginCall")) {
 						packageGuardHelpers[d.Name.Name] = true
 					}
-					if hasRealmParam(d.Type) && (containsCall(d.Body, "IsUserCall") || containsCall(d.Body, "AssertOriginCall")) {
+					if hasRealmParam(d.Type) && (hasPreviousIsUserCallGuard(d.Body, realmParamName) || containsCall(d.Body, "AssertOriginCall")) {
 						packageGuardHelpers[d.Name.Name+":usercall"] = true
 					}
 				}
@@ -194,6 +197,8 @@ func AnalyzeSources(target string, files map[string]string) Report {
 			Snippet:     snip,
 			Remediation: meta.Remediation,
 			Reference:   meta.Reference,
+			Confidence:  meta.Confidence,
+			Evidence:    meta.Evidence,
 		})
 	}
 
@@ -306,20 +311,12 @@ func AnalyzeSources(target string, files map[string]string) Report {
 			// Fire CRITICAL only when the function actually reads cur.Previous() or cur.Address()
 			// without cur.IsCurrent(), runtime.AssertOriginCall(), or a package guard helper.
 			if isRealm && isExported && realmParamName != "" && realmParamName != "_" && fnName != "init" && fnName != "Render" {
-				readsIdentity := callsMethodOn(fn.Body, realmParamName, "Previous") || callsMethodOn(fn.Body, realmParamName, "Address")
-				if readsIdentity {
-					guarded := containsCall(fn.Body, "IsCurrent") || containsCall(fn.Body, "AssertOriginCall")
-					if !guarded {
-						for helper := range packageGuardHelpers {
-							if !strings.Contains(helper, ":") && containsIdentCall(fn.Body, helper) {
-								guarded = true
-								break
-							}
-						}
-					}
+				firstRead := firstIdentityReadPosition(fn.Body, realmParamName)
+				if firstRead.IsValid() {
+					guarded := hasOriginGuardBefore(fn.Body, realmParamName, firstRead, packageGuardHelpers)
 					if !guarded {
 						// Direct EOA IsUserCall() provides strong frame verification; downgrade to LOW advisory if present.
-						if containsCall(fn.Body, "IsUserCall") {
+						if hasPreviousIsUserCall(fn.Body, realmParamName) {
 							emit(pf, fn.Pos(), "GNO-SEC01",
 								"crossing function "+fnName+" checks IsUserCall() without explicit "+realmParamName+".IsCurrent() check", SeverityLow)
 						} else {
@@ -395,6 +392,26 @@ func AnalyzeSources(target string, files map[string]string) Report {
 				}
 			}
 
+			// GNO-SEC08: exported package-state mutations require an origin guard.
+			if isRealm && isExported && fnName != "init" && fnName != "Render" {
+				if mutationPos := firstPackageMutation(fn.Body, packageGlobals); mutationPos.IsValid() {
+					if !hasOriginGuardBefore(fn.Body, realmParamName, mutationPos, packageGuardHelpers) {
+						emit(pf, mutationPos, "GNO-SEC08",
+							"exported function "+fnName+" mutates package state without cur.IsCurrent() or runtime.AssertOriginCall() before the mutation")
+					}
+				}
+			}
+
+			// GNO-SEC09: exported transfer/payment operations require a user-call or origin guard.
+			if isRealm && isExported && fnName != "init" {
+				if transferPos := firstSensitiveTransfer(fn.Body); transferPos.IsValid() {
+					if !hasPaymentGuardBefore(fn.Body, realmParamName, transferPos, packageGuardHelpers) {
+						emit(pf, transferPos, "GNO-SEC09",
+							"exported function "+fnName+" performs a payment or transfer without cur.Previous().IsUserCall() or runtime.AssertOriginCall() before the operation")
+					}
+				}
+			}
+
 			// Inspect statements & call expressions in body
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				call, ok := n.(*ast.CallExpr)
@@ -419,15 +436,7 @@ func AnalyzeSources(target string, files map[string]string) Report {
 						"function "+fnName+" checks IsUser() which permits ephemeral MsgRun realms; use cur.Previous().IsUserCall()")
 				}
 				if sel.Sel.Name == "OriginSend" {
-					hasGuard := containsCall(fn.Body, "IsUserCall") || containsCall(fn.Body, "AssertOriginCall")
-					if !hasGuard {
-						for helper := range packageGuardHelpers {
-							if strings.HasSuffix(helper, ":usercall") && containsIdentCall(fn.Body, strings.TrimSuffix(helper, ":usercall")) {
-								hasGuard = true
-								break
-							}
-						}
-					}
+					hasGuard := hasPaymentGuardBefore(fn.Body, realmParamName, call.Pos(), packageGuardHelpers)
 					if !hasGuard {
 						emit(pf, call.Pos(), "GNO-SEC02",
 							"OriginSend() called in "+fnName+" without cur.Previous().IsUserCall() or runtime.AssertOriginCall() guard")
@@ -635,6 +644,303 @@ func callbackUsesRealmOwnedType(ft *ast.FuncType, localTypes map[string]bool) bo
 		}
 	}
 	return false
+}
+
+func firstIdentityReadPosition(root ast.Node, realmParamName string) token.Pos {
+	first := token.NoPos
+	ast.Inspect(root, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || (sel.Sel.Name != "Address" && sel.Sel.Name != "IsUser") {
+			return true
+		}
+		if id, ok := sel.X.(*ast.Ident); ok && id.Name == realmParamName && sel.Sel.Name == "Address" {
+			if !first.IsValid() || call.Pos() < first {
+				first = call.Pos()
+			}
+			return true
+		}
+		if previous, ok := sel.X.(*ast.CallExpr); ok && isMethodCallOn(previous, realmParamName, "Previous") {
+			if !first.IsValid() || call.Pos() < first {
+				first = call.Pos()
+			}
+		}
+		return true
+	})
+	return first
+}
+
+func hasOriginGuardBefore(root ast.Node, realmParamName string, before token.Pos, helpers map[string]bool) bool {
+	if hasAssertOriginCallBefore(root, before) ||
+		hasCurrentGuardBefore(root, realmParamName, before) {
+		return true
+	}
+	for helper := range helpers {
+		if !strings.Contains(helper, ":") && callIdentBefore(root, helper, before) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPaymentGuardBefore(root ast.Node, realmParamName string, before token.Pos, helpers map[string]bool) bool {
+	if hasOriginGuardBefore(root, realmParamName, before, helpers) ||
+		hasPreviousIsUserCallGuardBefore(root, realmParamName, before) {
+		return true
+	}
+	for helper := range helpers {
+		if strings.HasSuffix(helper, ":usercall") &&
+			callIdentBefore(root, strings.TrimSuffix(helper, ":usercall"), before) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAssertOriginCallBefore(root ast.Node, before token.Pos) bool {
+	found := false
+	ast.Inspect(root, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if ok && sel.Sel.Name == "AssertOriginCall" &&
+			(!before.IsValid() || call.Pos() < before) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func hasCurrentGuardBefore(root ast.Node, realmParamName string, before token.Pos) bool {
+	if realmParamName == "" || realmParamName == "_" {
+		return false
+	}
+	found := false
+	ast.Inspect(root, func(n ast.Node) bool {
+		ifStmt, ok := n.(*ast.IfStmt)
+		if !ok || (before.IsValid() && ifStmt.Pos() >= before) {
+			return true
+		}
+		call, ok := negatedCall(ifStmt.Cond)
+		if !ok || !isMethodCallOn(call, realmParamName, "IsCurrent") {
+			return true
+		}
+		if bodyContainsPanic(ifStmt.Body) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func hasCurrentGuard(root ast.Node, realmParamName string) bool {
+	return hasCurrentGuardBefore(root, realmParamName, token.NoPos)
+}
+
+func hasPreviousIsUserCallGuardBefore(root ast.Node, realmParamName string, before token.Pos) bool {
+	if realmParamName == "" || realmParamName == "_" {
+		return false
+	}
+	found := false
+	ast.Inspect(root, func(n ast.Node) bool {
+		ifStmt, ok := n.(*ast.IfStmt)
+		if !ok || (before.IsValid() && ifStmt.Pos() >= before) {
+			return true
+		}
+		call, ok := negatedCall(ifStmt.Cond)
+		if !ok || !isPreviousIsUserCallCall(call, realmParamName) {
+			return true
+		}
+		if bodyContainsPanic(ifStmt.Body) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func hasPreviousIsUserCallGuard(root ast.Node, realmParamName string) bool {
+	return hasPreviousIsUserCallGuardBefore(root, realmParamName, token.NoPos)
+}
+
+func hasPreviousIsUserCall(root ast.Node, realmParamName string) bool {
+	found := false
+	ast.Inspect(root, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if ok && isPreviousIsUserCallCall(call, realmParamName) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func negatedCall(expr ast.Expr) (*ast.CallExpr, bool) {
+	unary, ok := expr.(*ast.UnaryExpr)
+	if !ok || unary.Op != token.NOT {
+		return nil, false
+	}
+	call, ok := unary.X.(*ast.CallExpr)
+	return call, ok
+}
+
+func isMethodCallOn(call *ast.CallExpr, objName, method string) bool {
+	if call == nil {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != method {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == objName
+}
+
+func isPreviousIsUserCallCall(call *ast.CallExpr, realmParamName string) bool {
+	if call == nil {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "IsUserCall" {
+		return false
+	}
+	previous, ok := sel.X.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	return isMethodCallOn(previous, realmParamName, "Previous")
+}
+
+func bodyContainsPanic(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		id, ok := call.Fun.(*ast.Ident)
+		if ok && id.Name == "panic" {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func callIdentBefore(root ast.Node, fnName string, before token.Pos) bool {
+	found := false
+	ast.Inspect(root, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		id, ok := call.Fun.(*ast.Ident)
+		if ok && id.Name == fnName && (!before.IsValid() || call.Pos() < before) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func firstPackageMutation(root ast.Node, globals map[string]bool) token.Pos {
+	first := token.NoPos
+	ast.Inspect(root, func(n ast.Node) bool {
+		switch stmt := n.(type) {
+		case *ast.AssignStmt:
+			if stmt.Tok == token.DEFINE {
+				return true
+			}
+			for _, lhs := range stmt.Lhs {
+				if globals[exprRootIdent(lhs)] {
+					if !first.IsValid() || stmt.Pos() < first {
+						first = stmt.Pos()
+					}
+					return false
+				}
+			}
+		case *ast.IncDecStmt:
+			if globals[exprRootIdent(stmt.X)] {
+				if !first.IsValid() || stmt.Pos() < first {
+					first = stmt.Pos()
+				}
+				return false
+			}
+		case *ast.CallExpr:
+			sel, ok := stmt.Fun.(*ast.SelectorExpr)
+			if !ok || !isMutatingMethod(sel.Sel.Name) {
+				return true
+			}
+			if globals[exprRootIdent(sel.X)] {
+				if !first.IsValid() || stmt.Pos() < first {
+					first = stmt.Pos()
+				}
+				return false
+			}
+		}
+		return true
+	})
+	return first
+}
+
+func isMutatingMethod(name string) bool {
+	switch name {
+	case "Set", "Remove", "Delete", "Clear", "Add", "Update", "Insert", "Push", "Append":
+		return true
+	default:
+		return false
+	}
+}
+
+func firstSensitiveTransfer(root ast.Node) token.Pos {
+	first := token.NoPos
+	ast.Inspect(root, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		switch sel.Sel.Name {
+		case "SendCoins", "Mint", "Burn", "Transfer", "Withdraw":
+			if !first.IsValid() || call.Pos() < first {
+				first = call.Pos()
+			}
+		}
+		return true
+	})
+	return first
+}
+
+func exprRootIdent(expr ast.Expr) string {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return e.Name
+	case *ast.SelectorExpr:
+		return exprRootIdent(e.X)
+	case *ast.IndexExpr:
+		return exprRootIdent(e.X)
+	case *ast.ParenExpr:
+		return exprRootIdent(e.X)
+	case *ast.StarExpr:
+		return exprRootIdent(e.X)
+	default:
+		return ""
+	}
 }
 
 func callsMethodOn(root ast.Node, objName, method string) bool {

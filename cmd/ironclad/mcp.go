@@ -115,7 +115,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 				"tools": []map[string]any{
 					{
 						"name":        "ironclad_scan_source",
-						"description": "Run Ironclad 15-rule Gno AST static security analyzer (+ PARSE-ERR) on raw .gno source code and compute canonical SHA-256 report and attestation digests.",
+						"description": "Run Ironclad 17-rule Gno AST static security analyzer (+ PARSE-ERR) on raw .gno source code and compute canonical SHA-256 report and attestation digests.",
 						"inputSchema": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
@@ -156,7 +156,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 					},
 					{
 						"name":        "ironclad_list_rules",
-						"description": "List all 15 Gno Threat-Class Taxonomy AST security & lint rules (+ PARSE-ERR) enforced by Ironclad.",
+						"description": "List all 17 Gno Threat-Class Taxonomy AST security & lint rules (+ PARSE-ERR) enforced by Ironclad.",
 						"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 					},
 				},

@@ -31,13 +31,18 @@ const (
 )
 
 type RuleMeta struct {
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	ThreatClass string   `json:"threatClass"`
-	Severity    Severity `json:"severity"`
-	Reference   string   `json:"reference"`
-	HelpURL     string   `json:"helpUrl"`
-	Remediation string   `json:"remediation"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	ThreatClass       string   `json:"threatClass"`
+	Severity          Severity `json:"severity"`
+	Reference         string   `json:"reference"`
+	HelpURL           string   `json:"helpUrl"`
+	Remediation       string   `json:"remediation"`
+	Confidence        string   `json:"confidence,omitempty"`
+	Evidence          string   `json:"evidence,omitempty"`
+	Impact            string   `json:"impact,omitempty"`
+	VulnerableExample string   `json:"vulnerableExample,omitempty"`
+	SecureExample     string   `json:"secureExample,omitempty"`
 }
 
 type Finding struct {
@@ -52,6 +57,8 @@ type Finding struct {
 	Snippet     string   `json:"snippet,omitempty"`
 	Remediation string   `json:"remediation"`
 	Reference   string   `json:"reference"`
+	Confidence  string   `json:"confidence,omitempty"`
+	Evidence    string   `json:"evidence,omitempty"`
 }
 
 type Counts struct {
@@ -84,6 +91,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Reference:   "docs/resources/gno-security.md#class-1a",
 		HelpURL:     "https://github.com/gnolang/gno/blob/master/docs/resources/gno-security.md",
 		Remediation: "Remove realm parameters from interfaces; accept caller address derived at the call site under cur.IsCurrent().",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"GNO-TC1B": {
 		ID:          "GNO-TC1B",
@@ -92,6 +101,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityHigh,
 		Reference:   "docs/resources/gno-security.md#class-1b",
 		Remediation: "Never pass live cur realm handles into caller-supplied callbacks or unverified interface methods; derive caller address first.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"GNO-TC2": {
 		ID:          "GNO-TC2",
@@ -100,6 +111,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityCritical,
 		Reference:   "docs/resources/gno-security.md#class-2",
 		Remediation: "Derive caller identity from cur.Previous().Address() under cur.IsCurrent(); do not trust caller/sender/owner/admin address or pkgPath parameters.",
+		Confidence:  "MEDIUM",
+		Evidence:    "HEURISTIC",
 	},
 	"GNO-TC3": {
 		ID:          "GNO-TC3",
@@ -108,6 +121,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityHigh,
 		Reference:   "docs/resources/gno-security.md#class-3",
 		Remediation: "Enforce concrete type-switch or IsCanonical* allowlist checks at boundary functions; unexported marker methods are bypassable via embedding.",
+		Confidence:  "MEDIUM",
+		Evidence:    "HEURISTIC",
 	},
 	"GNO-TC4": {
 		ID:          "GNO-TC4",
@@ -116,6 +131,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityHigh,
 		Reference:   "docs/resources/gno-security.md#class-4",
 		Remediation: "Avoid invoking untrusted caller-supplied func() callbacks under realm authority, or type callbacks with a realm-declared private parameter type.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"GNO-SEC01": {
 		ID:          "GNO-SEC01",
@@ -124,6 +141,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityCritical,
 		Reference:   "docs/resources/gno-ai-contract-review.md#1",
 		Remediation: "Guard cur.Previous() / cur.Address() reads with if !cur.IsCurrent() { panic(...) } or runtime.AssertOriginCall().",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"GNO-SEC02": {
 		ID:          "GNO-SEC02",
@@ -132,6 +151,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityCritical,
 		Reference:   "docs/resources/gno-ai-contract-review.md#2",
 		Remediation: "Guard OriginSend() payment handlers with cur.Previous().IsUserCall() or runtime.AssertOriginCall(), never IsUser().",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"GNO-SEC03": {
 		ID:          "GNO-SEC03",
@@ -140,6 +161,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityHigh,
 		Reference:   "docs/resources/gno-ai-contract-review.md#3",
 		Remediation: "Return value copies, scalar accessors, or *rotree.ReadOnlyTree instead of *avl.Tree or pointers to mutable realm structs.",
+		Confidence:  "MEDIUM",
+		Evidence:    "HEURISTIC",
 	},
 	"GNO-SEC04": {
 		ID:          "GNO-SEC04",
@@ -148,6 +171,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityCritical,
 		Reference:   "docs/resources/gno-ai-contract-review.md#6",
 		Remediation: "Store address/pkgPath strings and mint banker.NewBanker(...) fresh inside each call; never store realm or banker.Banker in globals.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"GNO-SEC05": {
 		ID:          "GNO-SEC05",
@@ -156,6 +181,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityHigh,
 		Reference:   "docs/resources/gno-ai-contract-review.md#9",
 		Remediation: "Replace unsafe.PreviousRealm(), unsafe.CurrentRealm(), and unsafe.OriginCaller() with cur.Previous() and cur.Address().",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"GNO-SEC06": {
 		ID:          "GNO-SEC06",
@@ -164,6 +191,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityMedium,
 		Reference:   "docs/resources/gno-ai-contract-review.md#10",
 		Remediation: "Wrap dynamic path/user strings in Render with gno.land/p/nt/markdown/sanitize/v0 (InlineText, TableCell, URL, Block).",
+		Confidence:  "MEDIUM",
+		Evidence:    "HEURISTIC",
 	},
 	"GNO-SEC07": {
 		ID:          "GNO-SEC07",
@@ -172,6 +201,48 @@ var RuleCatalog = map[string]RuleMeta{
 		Severity:    SeverityMedium,
 		Reference:   "docs/resources/gno-ai-contract-review.md#11",
 		Remediation: "Use O(1) banker.GetCoin(addr, denom) instead of GetCoins(addr).AmountOf(denom) to prevent unsolicited-denom gas DoS.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
+	},
+	"GNO-SEC08": {
+		ID:          "GNO-SEC08",
+		Title:       "Exported state mutation lacks origin authorization",
+		ThreatClass: "Class-2",
+		Severity:    SeverityHigh,
+		Reference:   "docs/resources/gno-ai-contract-review.md#1",
+		Remediation: "Guard exported package-state mutations with cur.IsCurrent() or runtime.AssertOriginCall() before changing state.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
+		Impact:      "An attacker may invoke a mutating crossing function without proving origin authority, allowing unauthorized state changes.",
+		VulnerableExample: `func SetValue(cur realm, value int) {
+	store.Set("value", value)
+}`,
+		SecureExample: `func SetValue(cur realm, value int) {
+	if !cur.IsCurrent() {
+		panic("origin not current")
+	}
+	store.Set("value", value)
+}`,
+	},
+	"GNO-SEC09": {
+		ID:          "GNO-SEC09",
+		Title:       "Exported payment or transfer lacks origin authorization",
+		ThreatClass: "Class-2",
+		Severity:    SeverityCritical,
+		Reference:   "docs/resources/gno-ai-contract-review.md#2",
+		Remediation: "Guard payment and transfer operations with cur.Previous().IsUserCall() or runtime.AssertOriginCall() before transferring value.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
+		Impact:      "An attacker may invoke a transfer-capable crossing function without the expected origin or user-call authority.",
+		VulnerableExample: `func TransferTokens(cur realm, teller grc20.Teller, to address) {
+	teller.Transfer(to, 100)
+}`,
+		SecureExample: `func TransferTokens(cur realm, teller grc20.Teller, to address) {
+	if !cur.Previous().IsUserCall() {
+		panic("not user call")
+	}
+	teller.Transfer(to, 100)
+}`,
 	},
 	"AVL001": {
 		ID:          "AVL001",
@@ -181,6 +252,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Reference:   "gnolang/gno#5068",
 		HelpURL:     "https://github.com/gnolang/gno/pull/5068",
 		Remediation: "Use IterateByOffset / ReverseIterateByOffset with a bounded page size instead of unbounded Iterate/ReverseIterate.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"GLOBAL001": {
 		ID:          "GLOBAL001",
@@ -190,6 +263,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Reference:   "gnolang/gno#5068",
 		HelpURL:     "https://github.com/gnolang/gno/pull/5068",
 		Remediation: "Make package-level mutable variables unexported and expose safe value-copy getters.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"RENDER001": {
 		ID:          "RENDER001",
@@ -199,6 +274,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Reference:   "gnolang/gno#5068",
 		HelpURL:     "https://github.com/gnolang/gno/pull/5068",
 		Remediation: "Keep Render(path string) strictly read-only; remove assignments or store mutations.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 	"PARSE-ERR": {
 		ID:          "PARSE-ERR",
@@ -208,6 +285,8 @@ var RuleCatalog = map[string]RuleMeta{
 		Reference:   "ironclad/parser",
 		HelpURL:     "https://github.com/mevlanayalcin/ironclad",
 		Remediation: "Fix syntax errors so the file can be fully parsed and audited.",
+		Confidence:  "HIGH",
+		Evidence:    "STRUCTURAL",
 	},
 }
 
@@ -300,7 +379,36 @@ func HashFindings(findings []Finding) string {
 	if findings == nil {
 		findings = []Finding{}
 	}
-	raw, _ := json.Marshal(findings)
+	type legacyFinding struct {
+		RuleID      string   `json:"ruleId"`
+		ThreatClass string   `json:"threatClass"`
+		Severity    Severity `json:"severity"`
+		Title       string   `json:"title"`
+		Message     string   `json:"message"`
+		File        string   `json:"file"`
+		Line        int      `json:"line"`
+		Column      int      `json:"column"`
+		Snippet     string   `json:"snippet,omitempty"`
+		Remediation string   `json:"remediation"`
+		Reference   string   `json:"reference"`
+	}
+	legacy := make([]legacyFinding, 0, len(findings))
+	for _, finding := range findings {
+		legacy = append(legacy, legacyFinding{
+			RuleID:      finding.RuleID,
+			ThreatClass: finding.ThreatClass,
+			Severity:    finding.Severity,
+			Title:       finding.Title,
+			Message:     finding.Message,
+			File:        finding.File,
+			Line:        finding.Line,
+			Column:      finding.Column,
+			Snippet:     finding.Snippet,
+			Remediation: finding.Remediation,
+			Reference:   finding.Reference,
+		})
+	}
+	raw, _ := json.Marshal(legacy)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

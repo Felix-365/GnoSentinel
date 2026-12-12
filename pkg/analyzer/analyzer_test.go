@@ -71,7 +71,8 @@ func Render(path string) string {
 	expectedRules := []string{
 		"GNO-TC1A", "GNO-TC1B", "GNO-TC2", "GNO-TC3", "GNO-TC4",
 		"GNO-SEC01", "GNO-SEC02", "GNO-SEC03", "GNO-SEC04", "GNO-SEC05",
-		"GNO-SEC06", "GNO-SEC07", "AVL001", "GLOBAL001", "RENDER001",
+		"GNO-SEC06", "GNO-SEC07", "GNO-SEC09",
+		"AVL001", "GLOBAL001", "RENDER001",
 	}
 	for _, r := range expectedRules {
 		if !triggered[r] {
@@ -83,7 +84,10 @@ func Render(path string) string {
 	}
 
 	sarifBytes, err := ToSARIF(rep)
-	if err != nil || !strings.Contains(string(sarifBytes), "https://github.com/gnolang/gno/pull/5068") {
+	if err != nil ||
+		!strings.Contains(string(sarifBytes), "https://github.com/gnolang/gno/pull/5068") ||
+		!strings.Contains(string(sarifBytes), `"confidence": "HIGH"`) ||
+		!strings.Contains(string(sarifBytes), `"evidence": "STRUCTURAL"`) {
 		t.Fatalf("SARIF export invalid: %v", err)
 	}
 }

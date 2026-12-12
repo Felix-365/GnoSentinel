@@ -532,12 +532,12 @@ $("submitChallengeBtn").addEventListener("click", async () => {
 // --- Tab 2: Live Package Scanner & Adena Publish ---
 function renderFindingsInto(container, findings) {
   if (!findings || !findings.length) {
-    container.innerHTML = `<div class="finding LOW" style="border-left-color:var(--accent)"><strong>PASS — 0 security or lint findings detected across all 15 Go AST rules.</strong></div>`;
+    container.innerHTML = `<div class="finding LOW" style="border-left-color:var(--accent)"><strong>PASS — 0 security or lint findings detected across all 17 Go AST rules (+ PARSE-ERR).</strong></div>`;
     return;
   }
   container.innerHTML = findings.map((f) => `
     <div class="finding ${esc(f.severity)}">
-      <div class="meta"><strong>[${esc(f.severity)}] ${esc(f.ruleId)}</strong> (${esc(f.threatClass)}) · ${esc(f.file)}:${f.line}</div>
+      <div class="meta"><strong>[${esc(f.severity)}] ${esc(f.ruleId)}</strong> (${esc(f.threatClass)}) · ${esc(f.confidence || "MEDIUM")} confidence · ${esc(f.evidence || "HEURISTIC")} · ${esc(f.file)}:${f.line}</div>
       <div>${esc(f.message)}</div>
       ${f.snippet ? `<div style="margin-top:4px"><code>${esc(f.snippet)}</code></div>` : ""}
       <div class="fix">Fix: ${esc(f.remediation)}</div>
