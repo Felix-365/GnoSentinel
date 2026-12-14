@@ -52,29 +52,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   height: 76px;
   display: flex;
   align-items: center;
-  gap: 12px;
   padding: 0 20px;
   border-bottom: 1px solid var(--border-soft);
 }
 
-.brand-mark {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
-  align-items: end;
-  padding: 7px;
-  border: 1px solid var(--amber-dark);
-  background: #1b1c1e;
-}
-
-.brand-mark span { display:block; background: var(--amber); }
-.brand-mark span:nth-child(1) { height: 45%; }
-.brand-mark span:nth-child(2) { height: 100%; }
-.brand-mark span:nth-child(3) { height: 70%; }
-.brand-name { font-family: var(--mono); font-size: 0.82rem; letter-spacing: 0.13em; font-weight: 800; }
-.brand-sub { color: var(--muted); font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.1em; margin-top: 3px; }
+.brand-logo { display: block; width: 204px; height: 40px; max-width: 100%; }
 
 .main-nav { display: flex; flex-direction: column; gap: 3px; padding: 18px 10px; }
 .nav-item {
@@ -313,6 +295,7 @@ tbody tr:hover td { background:#1b1c1e; }
 .badge.partial { color:var(--amber); border-color:var(--amber); }
 .badge.mismatch, .badge.invalid { color:var(--coral); border-color:var(--coral); }
 .badge.unavailable { color:var(--muted); }
+.verification-detail { display:block; max-width:320px; margin-top:5px; color:var(--muted); font-size:0.68rem; line-height:1.35; overflow-wrap:anywhere; }
 
 .registry-summary { margin-bottom:12px; }
 .wallet-layout { display:grid; grid-template-columns:300px minmax(0,1fr); gap:12px; margin-bottom:12px; }

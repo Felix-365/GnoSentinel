@@ -5,12 +5,25 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/mevlanayalcin/ironclad/pkg/rpcpolicy"
+)
+
+const (
+	// MaxRemotePackageFiles bounds the number of source files fetched for one package.
+	MaxRemotePackageFiles = 256
+	// MaxRemotePackageSourceBytes bounds the combined source retained for one package.
+	MaxRemotePackageSourceBytes = 8 << 20
+)
+
+var (
+	ErrRemotePackageFileLimit   = errors.New("remote package exceeds maximum file count")
+	ErrRemotePackageSourceLimit = errors.New("remote package exceeds aggregate source size limit")
 )
 
 type abciResp struct {
@@ -82,22 +95,55 @@ func FetchRemotePackageWithPolicy(ctx context.Context, rpcURL, pkgPath string, p
 	if err != nil {
 		return nil, fmt.Errorf("list package %s: %w", pkgPath, err)
 	}
-	files := make(map[string]string)
-	for _, line := range strings.Split(listing, "\n") {
-		name := strings.TrimSpace(line)
-		if name == "" || !strings.HasSuffix(name, ".gno") || strings.HasSuffix(name, "_test.gno") || strings.HasSuffix(name, "_filetest.gno") {
-			continue
-		}
+
+	names, err := remoteSourceFileNames(listing)
+	if err != nil {
+		return nil, err
+	}
+
+	files := make(map[string]string, len(names))
+	totalSourceBytes := 0
+	for _, name := range names {
 		src, err := abciQuery(ctx, rpcClient, "vm/qfile", pkgPath+"/"+name)
 		if err != nil {
 			return nil, fmt.Errorf("fetch %s/%s: %w", pkgPath, name, err)
 		}
+		if len(src) > MaxRemotePackageSourceBytes-totalSourceBytes {
+			return nil, ErrRemotePackageSourceLimit
+		}
 		files[name] = src
+		totalSourceBytes += len(src)
 	}
 	if len(files) == 0 {
 		return nil, fmt.Errorf("no .gno files found at %s", pkgPath)
 	}
 	return files, nil
+}
+
+func remoteSourceFileNames(listing string) ([]string, error) {
+	names := make([]string, 0)
+	for start := 0; start < len(listing); {
+		end := strings.IndexByte(listing[start:], '\n')
+		lineEnd := len(listing)
+		if end >= 0 {
+			lineEnd = start + end
+		}
+		name := strings.TrimSpace(listing[start:lineEnd])
+		if name != "" &&
+			strings.HasSuffix(name, ".gno") &&
+			!strings.HasSuffix(name, "_test.gno") &&
+			!strings.HasSuffix(name, "_filetest.gno") {
+			if len(names) == MaxRemotePackageFiles {
+				return nil, ErrRemotePackageFileLimit
+			}
+			names = append(names, name)
+		}
+		if end < 0 {
+			break
+		}
+		start = lineEnd + 1
+	}
+	return names, nil
 }
 
 // FetchRemoteAttestation queries a deployed Ironclad realm for an existing

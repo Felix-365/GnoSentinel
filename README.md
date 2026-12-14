@@ -1,134 +1,129 @@
-# Ironclad — Gno Smart-Contract Static Security Analyzer & Multi-Auditor On-Chain Attestation Registry
+# GnoSentinel
 
-> Built for the **Gno.land Gnome Tavern Hackathon (Nov–Dec 2026)** on Gno `v1.8.0-rc.1` (`onyx-1`).
+GnoSentinel is a Gno.land security analysis platform built around a deterministic Go AST analyzer. It scans local `.gno` source, supports browser analysis through Go WebAssembly, exports JSON and SARIF 2.1.0, and can reproduce and inspect V1 on-chain attestations.
 
-**Ironclad** automates Gno.land's official November 2026 security specifications — **[`docs/resources/gno-security.md`](https://github.com/gnolang/gno/blob/master/docs/resources/gno-security.md)**, **[`docs/resources/gno-ai-contract-review.md`](https://github.com/gnolang/gno/blob/master/docs/resources/gno-ai-contract-review.md)**, and **[`gnolang/gno#5068`](https://github.com/gnolang/gno/pull/5068)** (`AVL001`, `GLOBAL001`, `RENDER001`) — pairing a calibrated Go AST static analyzer (CLI + SARIF v2.1.0 + **Go WebAssembly browser engine** with 1:1 CLI parity + live `vm/qfile` RPC scanning) with a **multi-auditor, content-addressed on-chain attestation & challenge-resolution registry** on `onyx-1`.
+The project retains legacy `ironclad` command, package, and registry names for compatibility.
 
-- **Live Browser Scanner (Go WASM + Direct `onyx-1` RPC):** https://mevlanayalcin.github.io/ironclad/
-- **Live `onyx-1` Pure Package:** `gno.land/p/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad` (GPAS `passed`)
-- **Live `onyx-1` Realm (`gnoweb`):** `https://onyx.testnets.gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad`
+## What is implemented
 
----
+- **Static analyzer:** 17 Gno security and lint detectors plus `PARSE-ERR`; findings include severity, source location, confidence, evidence, and remediation guidance.
+- **Interfaces:** Go CLI (`scan`, `verify`, `rules`, `mcp`), HTTP API, and Go WASM browser analyzer use the same analyzer package.
+- **Remote reads:** CLI and server fetch public source using the SSRF-hardened `pkg/rpcpolicy` boundary. The browser only connects directly to the configured Onyx-1 RPC hostname.
+- **Reports:** terminal, JSON, Markdown, and SARIF 2.1.0 output. Source hashes are computed from sorted filenames and exact source contents; report digests preserve the V1 findings representation.
+- **Integrations:** stdio MCP tools, a composite GitHub Action, optional Adena transactions, and a Gno.land V1 registry/verifier.
+- **Browser UI:** scanner, command center, educational source-level exploit examples, registry, wallet, and rules views. The exploit lab is not a runtime exploit simulator.
 
-## Live `onyx-1` Calibration Walkthrough
+### Analyzer rules
 
-Real scans executed directly against live `onyx-1` packages via ABCI `vm/qfile`:
+| Rule ID | Scope |
+|---|---|
+| `GNO-TC1A` | Interface methods accepting a realm capability |
+| `GNO-TC1B` | Passing a live realm capability to caller-provided callbacks |
+| `GNO-TC2` | Caller-supplied identity/designation parameters |
+| `GNO-TC3` | Unchecked open interfaces and bypassable sealing markers |
+| `GNO-TC4` | Untrusted callbacks invoked under realm authority |
+| `GNO-SEC01` | Crossing-function origin checks |
+| `GNO-SEC02` | Payment checks and unsafe origin sends |
+| `GNO-SEC03` | Exported mutable pointer returns |
+| `GNO-SEC04` | Persisted realm or banker capabilities |
+| `GNO-SEC05` | Unsafe identity APIs used with a realm capability |
+| `GNO-SEC06` | Unsanitized dynamic text in `Render(path)` |
+| `GNO-SEC07` | Unbounded `GetCoins` use for a single-denomination lookup |
+| `GNO-SEC08` | Exported package-state mutation without an origin guard |
+| `GNO-SEC09` | Exported payment/transfer operation without an origin guard |
+| `AVL001` | Unbounded AVL iteration |
+| `GLOBAL001` | Exported mutable globals in realms |
+| `RENDER001` | State mutation inside `Render(path)` |
+| `PARSE-ERR` | Parse failures in `.gno` files (not counted among the 17 detectors) |
 
-```text
-$ ironclad scan --remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/sys/namereg/v0
-Ironclad ironclad-1.0.0 | Target: gno.land/r/sys/namereg/v0
-Grade: A (98/100) | Files: 9 | C:0 H:0 M:0 L:1 I:0
-  [LOW] GNO-SEC01 (Class-2) users.gno:40 — crossing function Register checks IsUserCall() without explicit cur.IsCurrent() check
+These are static-analysis rules, not a formal proof of safety or exploitability. Heuristic findings and missed cases require human review.
 
-$ ironclad scan --remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/gnoland/wugnot
-Ironclad ironclad-1.0.0 | Target: gno.land/r/gnoland/wugnot
-Grade: A (94/100) | Files: 1 | C:0 H:0 M:1 L:0 I:0
-  [MEDIUM] GLOBAL001 (Lint-Encapsulation) wugnot.gno:16 — exported mutable global var Token exposes realm state directly
+## Local startup
 
-$ ironclad scan --remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/gnoland/blog
-Grade: D (70/100) | Files: 3 | C:1 H:0 M:0 L:0 I:0
-  [CRITICAL] GNO-SEC01 (Class-2) admin.gno:46 — exported crossing function NewPostProposalRequest reads cur.Previous()/Address() without cur.IsCurrent() or AssertOriginCall()
+Requirements: Go 1.24 or newer. Node.js is needed only for the frontend tests.
 
-$ ironclad scan --remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/sys/users
-Grade: D (55/100) | Files: 7 | C:0 H:3 M:0 L:0 I:0
-  [HIGH] GNO-SEC03 (Write-Authority-Leak) users.gno:6 — exported function ResolveName returns pointer *UserData which may leak realm write authority via borrow rule #2
-  [HIGH] GNO-SEC03 (Write-Authority-Leak) users.gno:21 — exported function ResolveAddress returns pointer *UserData which may leak realm write authority via borrow rule #2
-  [HIGH] GNO-SEC03 (Write-Authority-Leak) users.gno:37 — exported function ResolveAny returns pointer *UserData which may leak realm write authority via borrow rule #2
+From the repository root, run:
 
-$ ironclad scan --remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/gov/dao
-Grade: F (0/100) | Files: 2 | C:7 H:2 M:0 L:0 I:0
-  [HIGH] GNO-SEC03 (Write-Authority-Leak) proxy.gno:117 — exported function MustGetProposal returns pointer *Proposal which may leak realm write authority via borrow rule #2
-  [HIGH] GNO-SEC03 (Write-Authority-Leak) proxy.gno:129 — exported function GetProposal returns pointer *Proposal which may leak realm write authority via borrow rule #2
-  [CRITICAL] GNO-TC1A (Class-1a) types.gno:158 — interface Executor declares method Execute accepting realm capability token
-
-$ ironclad scan --pkg gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad ./gno/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-Ironclad ironclad-1.0.0 | Target: gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-Grade: A+ (100/100) | Files: 1 | C:0 H:0 M:0 L:0 I:0
-Status         : PASS (0 security findings)
+```powershell
+go run ./cmd/ironclad-server -listen 127.0.0.1:8502 -web web -rpc https://rpc.onyx.testnets.gno.land:443 -realm gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
 ```
 
----
+Open `http://127.0.0.1:8502`. Serving the frontend from the Go server keeps API requests same-origin. Localhost origins are also allowed for development; if a separate dev server calls this API, proxy its `/api` requests to this server and configure any additional exact origin with `GNOSENTINEL_ALLOWED_ORIGINS` (comma-separated, no wildcard). Adena is optional for scanning and verification; it is required only for wallet transactions and must be connected to `onyx-1`.
 
-## Implemented Rules (15 Security & Lint Detectors + `PARSE-ERR`)
+The default server binds to loopback. Do not expose it publicly without separately configuring and reviewing network access. The HTTP server bounds request bodies, JSON responses, concurrent requests, and request time; the RPC policy adds DNS pinning, redirect rejection, per-request timeouts, and response limits. The browser's direct RPC path is restricted to `rpc.onyx.testnets.gno.land` over HTTPS. If the HTTP API is unavailable, source scans can fall back to WASM; API validation and server errors are shown rather than retried through WASM.
 
-| Rule ID | Severity | Official Spec / Threat Class | What It Detects |
-|---|---|---|---|
-| `GNO-TC1A` | `CRITICAL` | Class-1a (`gno-security.md`) | Interface methods accepting `cur realm` (cur-disclosure / impersonate-self) |
-| `GNO-TC1B` | `HIGH` | Class-1b (`gno-security.md`) | Passing live `cur realm` directly into caller-supplied callbacks `cb(cur)` or interface parameters |
-| `GNO-TC2` | `CRITICAL` | Class-2 (`gno-security.md`) | Designation-forgery: caller-supplied `caller`/`sender`/`owner`/`admin` `address` or `callerPkgPath` args |
-| `GNO-TC3` | `HIGH` | Class-3 (`gno-security.md`) | Unchecked open interfaces (`grc20.Teller`, `banker.Banker`, etc.) & bypassable unexported sealing markers (`isCanonical()`) |
-| `GNO-TC4` | `HIGH` | Class-4 (`gno-security.md`) | Untrusted `func(...)` callbacks invoked under realm authority (exempts realm-owned `func(*MyState)` per §4) |
-| `GNO-SEC01` | `CRITICAL`/`LOW` | Review Check #1 | Crossing function reading `cur.Previous()`/`cur.Address()` without `cur.IsCurrent()` or `AssertOriginCall()` |
-| `GNO-SEC02` | `CRITICAL` | Review Check #2 | Payment handler checking `IsUser()` instead of `IsUserCall()`, or unguarded `unsafe.OriginSend()` |
-| `GNO-SEC03` | `HIGH` | Review Checks #3 & #8 | Exported non-constructor returning mutable pointer (exempts `New*` and `*rotree.ReadOnlyTree`) |
-| `GNO-SEC04` | `CRITICAL` | Review Check #6 & `banker.gno` | Persisting `realm` or `banker.Banker` capabilities in package-level globals |
-| `GNO-SEC05` | `HIGH` | Review Check #9 | Using `unsafe.PreviousRealm()`/`CurrentRealm()`/`OriginCaller()` alongside `cur realm` |
-| `GNO-SEC06` | `MEDIUM` | Review Check #10 | `Render(path)` concatenating dynamic strings without calling `markdown/sanitize/v0` |
-| `GNO-SEC07` | `MEDIUM` | Review Check #11 | Unbounded `GetCoins(...).AmountOf(...)` or `GetCoins` in loops (unsolicited-denom gas DoS) |
-| `AVL001` | `MEDIUM` | `gnolang/gno#5068` | Unbounded `avl.Tree.Iterate("", "", ...)` / `ReverseIterate` without limit/offset |
-| `GLOBAL001` | `MEDIUM` | `gnolang/gno#5068` | Exported mutable global `var` in a `/r/` realm (exempts `Err* = errors.New(...)` sentinels) |
-| `RENDER001` | `MEDIUM` | `gnolang/gno#5068` | State mutation (`=`, `++`, `.Set()`, `.Remove()`, `.SendCoins()`) inside `Render(path)` |
-| `PARSE-ERR` | `HIGH` | Analysis Integrity | Unparsable `.gno` source file (prevents broken files from silently passing) |
+## CLI and developer integrations
 
-Inline suppressions: append `//ironclad:ignore <RULE-ID>` on the line to document an intentional reviewed exception.
-
----
-
-## Multi-Auditor On-Chain Trust Model (`r/.../ironclad`)
-
-- **No Certificate Hijacking:** Attestations are indexed per `(targetPkgPath, auditor)` with full chronological history. `:pkg/<path>` displays multi-auditor consensus and lists every auditor's certificate separately.
-- **No Digest Squatting:** Deduplication is scoped per `(digest, auditor)`; honest independent auditors can verify the same source snapshot without colliding.
-- **Anti-Griefing Challenge Resolution:** `ChallengeAttestation` validates `missedRuleID` against the official taxonomy and tracks open challenges without letting anonymous callers flip an auditor's status; the original auditor resolves each challenge via `RespondToChallenge(challengeID, accept, rationale)` (accepting auto-revokes with audit trail; rebutting records the public rationale).
-- **Hardened Rendering & JSON:** Overflow-capped finding counts (`0..100000`), strict `[A-Z0-9,-]` rule tokens, unique auditor handles, paginated listings, and Markdown-safe unicode escaping (`\u005b` etc.) in `:json/*`.
-
----
-
-## Known Limitations
-- Ironclad performs syntactic & intra-package AST analysis without full cross-package type inference; complex aliased pointer leaks across multiple `/p/` indirections still require manual review.
-- On-chain attestations are auditor-signed, self-reported claims bound to `(pkgPath, sourceHash, reportDigest)`; consumers should verify auditor identity and recompute the digest via CLI or WASM.
-
----
-
-## MCP Server (`ironclad mcp`) & Drop-in GitHub Action (`action.yml`)
-
-**1. MCP JSON-RPC 2.0 Stdio Server for AI Coding Agents & `gnomcp` workflows:**
-```bash
-# Exposes 4 tools: ironclad_scan_source, ironclad_scan_remote, ironclad_verify_attestation, ironclad_list_rules
-./bin/ironclad mcp --remote https://rpc.onyx.testnets.gno.land:443 \
-  --realm gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
+```sh
+go run ./cmd/ironclad rules
+go run ./cmd/ironclad scan -pkg gno.land/r/example/realm ./path/to/realm
+go run ./cmd/ironclad scan -format json ./path/to/realm
+go run ./cmd/ironclad scan -format sarif ./path/to/realm
+go run ./cmd/ironclad scan -remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/example/realm
+go run ./cmd/ironclad verify gno.land/r/example/realm
+go run ./cmd/ironclad mcp
 ```
 
-**2. Drop-in GitHub Code Scanning Action (`action.yml`):**
-```yaml
-- uses: mevlanayalcin/ironclad@v1.0.0
-  with:
-    target: ./gno/r/myuser/myrealm
-    fail-on-high: "true"
-    sarif-file: ironclad.sarif
+The MCP server uses stdin/stdout and exposes source scanning, remote scanning, V1 verification, and rule listing. `action.yml` builds the CLI in a GitHub Actions runner and can emit SARIF. No external AI service is currently integrated; remediation text comes from analyzer rule metadata.
+
+## Attestations and verification limits
+
+The existing V1 registry is retained unchanged. Its digest binds the chain ID, package path, source hash, report digest, analyzer version, and finding counts. V1 does not contain a cryptographic signature over a complete report, and a matching digest does not prove that the analysis is correct or that a finding is exploitable. The recorded auditor is the transaction caller.
+
+The shared verifier distinguishes malformed records, digest mismatches, inactive or wrong-target records, unavailable source, and reproducible matches. A full `verified` result means the available V1 record fields and source reproduction match this analyzer version; it is not a security certification.
+
+The deployed V1 realm's accepted-rule list predates `GNO-SEC08` and `GNO-SEC09`. The browser prevents publishing an attestation containing those unsupported IDs and reports why; resolving this needs a compatible registry update/version, which is not part of this batch.
+
+Two existing V1 records—#5 (`gno.land/r/sys/users`) and #10 (`gno.land/r/gnoland/boards2/v0`)—currently reproduce as `MISMATCH`. Their stored source hashes match the current sources, but the current analyzer reports additional findings; excluding those additional findings reproduces the stored report digests. This is evidence of analyzer/rule-set drift under the unchanged `ironclad-1.0.0` version, rather than source drift. The registry records were not modified.
+
+The `/api/scan/source` endpoint treats `target` as bounded report metadata and does not use it to fetch files. Remote scan and verification endpoints validate Gno package-path syntax.
+
+There is no server-side database. Recent scan summaries are stored in browser local storage; registry records are on-chain.
+
+## Demo walkthrough
+
+1. Start the local server with the command above and open the UI.
+2. Connect Adena if demonstrating wallet status; confirm the selected chain is `onyx-1`. Scanning does not require a wallet.
+3. In **Security Scanner**, submit a Gno source package and run analysis. Inspect findings and remediation text.
+4. Change the source or target and rerun. The old result is invalidated; exports and publishing stay disabled until a current scan completes.
+5. Export the displayed scan as JSON and SARIF.
+6. Open **Attestation Registry**, load existing records, and verify one. Treat unavailable/partial outcomes as unverified.
+7. Visit **System & Rules** and the source-level **Exploit Lab** to demonstrate the detector catalog and examples.
+
+Do not publish an attestation or send a public transaction during automated validation. Wallet publishing is an explicit user action.
+
+## Validation
+
+```sh
+go test ./...
+go vet ./...
+go build ./cmd/ironclad
+go build ./cmd/ironclad-server
+node --check web/app.js
+node --check web/adena.js
+node --test web/app.test.js web/adena.test.js
 ```
 
-**3. Live Browser Suite (`https://mevlanayalcin.github.io/ironclad/`):**
-- **Trustless WASM Re-Verification:** Re-fetches live `.gno` files via ABCI `vm/qfile`, runs deterministic `ironclad.wasm` in-browser, and verifies all 12 on-chain `onyx-1` attestations bit-for-bit against immutable chain SHA-256 digests.
-- **Adena Wallet Integration (`window.adena.DoContract`):** 1-click `RegisterAuditor`, `PublishAttestation`, and `ChallengeAttestation` directly on `onyx-1` (with copyable `gnokey` CLI fallback).
-- **Interactive Threat-Class Exploit & Safe-Patch Lab:** 6 curated Gno.land threat scenarios (`Class-1a/1b` through `PR #5068`) with line-level AST highlighting and 1-click idiomatic safe patches flipping Grade `F` → `A+ (100/100)`.
+To build the browser analyzer and keep the hosted copy synchronized (PowerShell):
 
----
-
-## Quick Start
-
-```bash
-make gno-test && make gno-lint   # Gno v1.8.0-rc.1 unit tests & lint (override GNOROOT / GNO_BIN as needed)
-make build && make go-test       # Go CLI, MCP stdio server, SSRF-hardened server & race tests (5/5 PASS)
-make e2e                         # Full live gnodev v1.8.0-rc.1 E2E test + SARIF 2.1.0 check
+```powershell
+$env:GOOS = "js"
+$env:GOARCH = "wasm"
+go build -buildvcs=false -trimpath -ldflags="-s -w" -o web/ironclad.wasm ./cmd/ironclad-wasm
+Remove-Item Env:GOOS
+Remove-Item Env:GOARCH
+Copy-Item web\ironclad.wasm docs\ironclad.wasm
 ```
 
----
+The Gno realm tests and live `gnodev` E2E script require the corresponding Gno toolchain and local chain; they are separate from `go test ./...`.
 
-## Live `onyx-1` Deployment & HD Demo Video
+## Project layout
 
-- **HD Demo Video (1080p MP4):** [Watch / Download `ironclad-demo-1080p.mp4`](https://mevlanayalcin.github.io/ironclad/ironclad-demo-1080p.mp4)
-- **Live `onyx-1` Realm (`gnoweb`):** https://onyx.testnets.gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-- **Live WebAssembly Browser Scanner:** https://mevlanayalcin.github.io/ironclad/
-- **GPAS Verification (`passed`):** https://gpas.onyx.testnets.gno.land/?path=gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-- **Reproducible WASM SHA-256 (`make build-wasm`, Go `1.24.6`, `-buildvcs=false -trimpath`):** `f87d697838b4079f738ee91c75b456ae199ac301d8bf7af53d33bc14d09b85b4`
-- **Live On-Chain Proofs (12 Verified Attestations + 1 Resolved Challenge):** Deploy TX `3XyOwZ87YyyiK7yu96GMcx1EPkkQI8NFwrCaZjp0DDY=` (`1420062`), `RegisterAuditor` TX `TjuV6XIsBo3+Q0UHT8yv7zqYwPmoXCOJbg1GG+CYUDQ=` (`1421138`), 12 live `PublishAttestation` records (`#1 r/.../ironclad` A+, `#2 r/sys/namereg/v0` A, `#3 r/gnoland/wugnot` A, `#4 r/gnoland/blog` D, `#5 r/sys/users` D, `#6 r/.../tollgate/v2` A+, `#7 r/gov/dao` F `1430407`, `#8 r/sys/params` A `1430416`, `#9 r/sys/validators/v2` B `1430418`, `#10 r/gnoland/boards2/v0` F `1430429`, `#11 r/gnoland/coins` A+ `1430431`, `#12 r/sys/rewards` A+ `1430433`), and a live resolved `ChallengeAttestation` + `RespondToChallenge` cycle (`1421555` / `1421557`).
+- `pkg/analyzer`: AST rules, deterministic report hashing, SARIF and remote source retrieval.
+- `pkg/attestation`: shared V1 verifier.
+- `pkg/rpcpolicy`: DNS validation/pinning, redirect rejection, timeouts, and response limits for server/CLI/MCP RPC.
+- `cmd/ironclad`: CLI and MCP stdio server.
+- `cmd/ironclad-server`: HTTP API and static UI server.
+- `cmd/ironclad-wasm`: browser analyzer and verifier.
+- `gno/`: registry package and realm source, retained for V1 compatibility.
+- `web/`, `docs/`: local and hosted frontend assets; corresponding runtime assets should remain synchronized.

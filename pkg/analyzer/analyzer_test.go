@@ -1,9 +1,51 @@
 package analyzer
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
+
+func TestFindingSnippetsAreBoundedForLongLines(t *testing.T) {
+	source := "package test\nvar balances = map[string]int64{}\n" +
+		strings.Repeat(`func SetBalance() { balances["a"] = 1 }; `, 10) +
+		"/*" + strings.Repeat("x", 900_000) + "*/"
+	files := map[string]string{"contract.gno": source}
+
+	report := AnalyzeSources("gno.land/r/test/long-line", files)
+	if len(report.Findings) != 10 {
+		t.Fatalf("findings=%d, want 10: %+v", len(report.Findings), report.Findings)
+	}
+	for _, finding := range report.Findings {
+		if finding.RuleID != "GNO-SEC08" {
+			t.Fatalf("unexpected finding %q", finding.RuleID)
+		}
+		if len(finding.Snippet) > maxFindingSnippetBytes || !utf8.ValidString(finding.Snippet) {
+			t.Fatalf("snippet length=%d validUTF8=%t", len(finding.Snippet), utf8.ValidString(finding.Snippet))
+		}
+		if !strings.HasSuffix(finding.Snippet, "...") {
+			t.Fatalf("long snippet was not visibly truncated: %q", finding.Snippet)
+		}
+	}
+	unicodeSnippet := limitFindingSnippet(strings.Repeat("界", maxFindingSnippetBytes))
+	if len(unicodeSnippet) > maxFindingSnippetBytes || !utf8.ValidString(unicodeSnippet) {
+		t.Fatalf("unicode snippet length=%d validUTF8=%t", len(unicodeSnippet), utf8.ValidString(unicodeSnippet))
+	}
+
+	encoded, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded) >= 1<<20 {
+		t.Fatalf("report size=%d, want less than 1 MiB", len(encoded))
+	}
+
+	repeated := AnalyzeSources("gno.land/r/test/long-line", files)
+	if report.SourceHash != repeated.SourceHash || report.ReportDigest != repeated.ReportDigest {
+		t.Fatalf("analysis was not deterministic: first=%+v repeated=%+v", report, repeated)
+	}
+}
 
 func TestCrossLanguageAttestationDigestMatchesGno(t *testing.T) {
 	got := AttestationDigest(

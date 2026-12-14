@@ -1,37 +1,47 @@
-# DoraHacks Submission — Ironclad (Gnome Tavern Hackathon)
+# GnoSentinel — Hackathon Submission Summary
 
-- **Project Name:** Ironclad
-- **Tagline (1 line):** Gno.land smart-contract static security analyzer (15 AST rules aligned with `gno-security.md` & PR `#5068`, SARIF v2.1.0, `ironclad mcp`, GitHub Action `action.yml`, deterministic WASM + Adena Wallet) + live `onyx-1` multi-auditor attestation registry (12 verified live packages).
-- **GitHub Repository:** https://github.com/mevlanayalcin/ironclad
-- **Live WebAssembly Browser Suite (Adena Wallet + 12/12 WASM Verifier + Exploit/Patch Lab):** https://mevlanayalcin.github.io/ironclad/
-- **Live `onyx-1` Realm (`gnoweb`):** https://onyx.testnets.gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-- **Live `onyx-1` Pure Package:** https://onyx.testnets.gno.land/p/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-- **GPAS Verification (`passed`):** https://gpas.onyx.testnets.gno.land/?path=gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-- **HD Demo Video (1080p MP4):** https://mevlanayalcin.github.io/ironclad/ironclad-demo-1080p.mp4 (also attached on GitHub Releases `v1.0.0`)
+## Project
 
-## Live `onyx-1` On-Chain Proofs (`v1.8.0-rc.1` — 12 Attestations · 12 Packages · 1 Auditor · 1 Resolved Challenge)
-- **Deploy `/r/.../ironclad`:** Height `1420062` · TX `3XyOwZ87YyyiK7yu96GMcx1EPkkQI8NFwrCaZjp0DDY=` (GPAS `passed`)
-- **`RegisterAuditor("IroncladCore")`:** Height `1421138` · TX `TjuV6XIsBo3+Q0UHT8yv7zqYwPmoXCOJbg1GG+CYUDQ=`
-- **Attestation `#1` (`r/.../ironclad` — A+ 100/100):** Height `1421140` · TX `JleY8phTIKVyuEVuBnHK5IND1pWPRq7tdUtv9WAWRtI=`
-- **Attestation `#2` (`r/sys/namereg/v0` — A 98/100):** Height `1421143` · TX `rTqnTFeb3Y0APyg4eBTFzMPK7JTVy7/XoeBA6CgdVsI=`
-- **Attestation `#3` (`r/gnoland/wugnot` — A 94/100):** Height `1421145` · TX `8qmBi4kpsb14ufFnHTvKadEDSURSH9GWCwzfELjTr+U=`
-- **Attestation `#4` (`r/gnoland/blog` — D 70/100):** Height `1421148` · TX `hgeu6JNeh6cIckc2LmcqwUth7Ni2C8bIHzQfCi0o/p4=`
-- **Attestation `#5` (`r/sys/users` — D 55/100):** Height `1421151` · TX `2+rVt6yDZiyCXrQhWWspihDbE441UlO5kjxwzHMJ/NM=`
-- **Attestation `#6` (`r/.../tollgate/v2` — A+ 100/100):** Height `1422326` · TX `Op88pR6njEhssKMgXjhZhGv+i6tiEB5zkKdHF8ylHno=`
-- **Attestation `#7` (`r/gov/dao` — F 0/100, C:7 H:2):** Height `1430407` · TX `0yh7YVFczXrCvjhf2KoC46LilBNcvNscLPjQYzGe2Ic=`
-- **Attestation `#8` (`r/sys/params` — A 94/100, M:1):** Height `1430416` · TX `MfhJKmgtM7CawgDMAYOwwcEc7PTMj03Uvefj///zAMk=`
-- **Attestation `#9` (`r/sys/validators/v2` — B 85/100, H:1):** Height `1430418` · TX `gfLsF44jXKImzziuX7DP+Lfb+OiSq6DRsUzsscB5Ehc=`
-- **Attestation `#10` (`r/gnoland/boards2/v0` — F 0/100, C:25 H:1 M:4):** Height `1430429` · TX `/btsZuLgKs72tZuwvtmu/rsWTqRCJ1qBFX82xRWuuhw=`
-- **Attestation `#11` (`r/gnoland/coins` — A+ 100/100):** Height `1430431` · TX `gQVwCD0QK4rMnGUmadbjvaCieglJjyrqVH96ErDVr+Q=`
-- **Attestation `#12` (`r/sys/rewards` — A+ 100/100):** Height `1430433` · TX `u53+auadHSS4LPRWXNL6aEz/T3zLEotn5NlUmVmxkUY=`
-- **`ChallengeAttestation(#4, AVL001)` + `RespondToChallenge(#1, rebutted)`:** Heights `1421555` (`gVMieVkF+JoBGB6HbjZtGPxw0TufJHFOEUtbL75mJVA=`) & `1421557` (`/8BmRYEdyJ4iukIy/iWFdsdPS2mjBumSZVjTkTNQNP0=`)
-- **Deterministic WASM SHA-256 (`make build-wasm` on Go `1.24.6` with `-buildvcs=false -trimpath`):** `f87d697838b4079f738ee91c75b456ae199ac301d8bf7af53d33bc14d09b85b4`
+**GnoSentinel** is a Gno.land security analysis platform with a deterministic Go AST analyzer, a browser WASM frontend, CLI and MCP interfaces, SARIF export, and a V1 on-chain attestation verifier.
 
-## Problem & Innovation
-In November 2026, Gno.land published its formal smart-contract security threat taxonomy (`docs/resources/gno-security.md`, `docs/resources/gno-ai-contract-review.md`) covering realm capability leaks (`Class-1a/1b`), designation forgery (`Class-2`), interface substitution & sealing bypasses (`Class-3`), closed-over callbacks (`Class-4`), `IsUser()` vs `IsUserCall()`, borrow-rule #2 pointer leaks, persisted bankers, `GetCoins()` gas DoS, unsanitized `Render(path)`, and lint rules `AVL001` / `GLOBAL001` / `RENDER001` (`#5068`).
+- **Repository:** https://github.com/mevlanayalcin/ironclad
+- **Existing hosted UI URL:** https://mevlanayalcin.github.io/ironclad/
+- **Configured network:** Gno Onyx-1
+- **Registry realm path:** `gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad`
 
-**Ironclad** turns that entire specification into executable developer & ecosystem infrastructure:
-1. **15 AST Security & Lint Rules + `PARSE-ERR`:** Line-preserving Gno preprocessor + `go/parser`/`go/ast` analyzer outputting Terminal, JSON, Markdown, and GitHub Code Scanning **SARIF v2.1.0**, packaged as a CLI and drop-in **GitHub Action (`action.yml`)**.
-2. **Native MCP Server (`ironclad mcp`) & Live Chain Scanning (`vm/qfile`):** Inspects any live deployed `onyx-1` package directly over RPC (`ironclad scan --remote ...`) and exposes 4 MCP JSON-RPC 2.0 tools (`ironclad_scan_source`, `ironclad_scan_remote`, `ironclad_verify_attestation`, `ironclad_list_rules`) for AI coding agents.
-3. **Immutable Multi-Auditor Attestation & Challenge Registry (`r/.../ironclad`):** Pure `/p/` scoring & SHA-256 `AttestationDigest` verifier + stateful `/r/` realm indexed per `(pkgPath, auditor)` (preventing certificate hijacking and digest squatting) with structured `ChallengeAttestation` & `RespondToChallenge` auditor resolution — seeded with **12 verified live `onyx-1` packages** spanning A+ to F.
-4. **Trustless Browser WASM Verifier, Adena Wallet & Interactive Exploit/Patch Lab:** Live GitHub Pages suite (`https://mevlanayalcin.github.io/ironclad/`) runs reproducible `ironclad.wasm` directly in-browser to independently re-verify all 12 on-chain attestations bit-for-bit, supports 1-click **Adena Wallet** `RegisterAuditor` / `PublishAttestation` / `ChallengeAttestation`, exports SARIF v2.1.0, and includes a 6-scenario Threat-Class Exploit & 1-Click Safe-Patch sandbox.
+These are configured project references; this file does not assert current network availability or independently refreshed registry counts.
+
+## Problem and approach
+
+Gno realms execute with capabilities and mutable state that can be misused by unsafe crossing functions, callbacks, interfaces, or authority checks. GnoSentinel parses `.gno` files with Go's parser/AST and applies 17 security and lint detectors plus a parse-error finding. The same Go analyzer is used by the CLI, HTTP service, and WASM build.
+
+Outputs include findings with locations and remediation guidance, deterministic source/report hashes, JSON, Markdown, and SARIF 2.1.0. The browser also provides source-level examples in an educational exploit lab; it does not execute exploits against a chain or runtime.
+
+## Integrations
+
+- **Adena:** optional account/network connection; scanning and verification work without a wallet. Transactions require user approval in Adena on Onyx-1.
+- **Registry:** the existing V1 Gno realm stores auditor-submitted report metadata. The shared verifier checks record shape, digest, registry status/target, and reproduction against available source.
+- **CLI and MCP:** local/remote scans, rule listing, V1 verification, and stdio MCP tools.
+- **GitHub Action:** local analyzer invocation and SARIF report output.
+- **RPC:** remote source retrieval uses the Phase 1 server/CLI policy; the browser's direct RPC option is restricted to the configured Onyx-1 endpoint.
+
+## Demo walkthrough
+
+1. Start the server using the command in [README.md](./README.md) and open the local UI.
+2. Optionally connect Adena and confirm the Onyx-1 network.
+3. Scan a Gno source package; inspect findings, hashes, and remediation guidance.
+4. Change source or target and rerun to demonstrate stale-result invalidation.
+5. Export the current result as JSON and SARIF.
+6. Load and verify an existing registry record. Show partial/unavailable outcomes as unverified.
+7. Browse the rule catalog and educational source examples.
+
+Do not publish an attestation or send a public transaction as part of automated validation.
+
+## Limitations
+
+- Static AST analysis is not formal verification and cannot establish exploitability; cross-package type and runtime behavior need human review.
+- V1 digest integrity binds the fields represented by that format; it is not a signature over the full report or a guarantee of audit correctness.
+- The deployed V1 registry's rule allowlist predates `GNO-SEC08` and `GNO-SEC09`. The UI blocks publishing reports containing those IDs; supporting them on-chain requires a compatible registry version. The deployed registry and schema were not changed for this batch.
+- Existing V1 records #5 (`gno.land/r/sys/users`) and #10 (`gno.land/r/gnoland/boards2/v0`) currently return `MISMATCH` on reproduction. Their stored source hashes match current sources, while the current analyzer reports additional findings; excluding those findings reproduces the stored report digests. This indicates analyzer/rule-set drift under the unchanged `ironclad-1.0.0` version, not source drift. The records were not modified.
+- `/api/scan/source` treats its target as bounded report metadata; it does not use that value to retrieve files. Remote scanning and verification validate package paths.
+- Automated AI remediation is not implemented. Remediation guidance is deterministic rule metadata.

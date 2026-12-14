@@ -4,17 +4,26 @@
   const CHAIN_ID = "onyx-1";
   const DEFAULT_RPC = "https://rpc.onyx.testnets.gno.land:443";
   const IRONCLAD_REALM = "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad";
+  const BROWSER_RPC_HOST = "rpc.onyx.testnets.gno.land";
+  const V1_REGISTRY_RULES = new Set([
+    "GNO-TC1A", "GNO-TC1B", "GNO-TC2", "GNO-TC3", "GNO-TC4",
+    "GNO-SEC01", "GNO-SEC02", "GNO-SEC03", "GNO-SEC04", "GNO-SEC05", "GNO-SEC06", "GNO-SEC07",
+    "AVL001", "GLOBAL001", "RENDER001", "PARSE-ERR"
+  ]);
+  const DEFAULT_TARGET = "gno.land/r/sandbox/contract";
   const $ = (id) => document.getElementById(id);
 
   let wasmReady = false;
   let adenaIntegration = null;
   let lastScanData = null;
   let registryAttestations = [];
+  let registryVerificationCells = new Map();
   let rulesCatalog = [];
   let currentFindingFilter = "ALL";
   let activeScenario = 0;
   let recentScans = loadRecentScans();
-  let sourceScanGeneration = 0;
+  let scanGeneration = 0;
+  let lastScanSnapshot = null;
 
   const SCENARIOS = [
     {
@@ -149,10 +158,36 @@ func Render(path string) string {
       .join("");
   }
 
+  function validateBrowserRPCUrl(rawURL) {
+    let url;
+    try {
+      url = new URL(rawURL);
+    } catch (_) {
+      throw new Error("RPC URL must be the official Onyx-1 HTTPS endpoint.");
+    }
+    if (url.protocol !== "https:" ||
+        url.hostname.toLowerCase() !== BROWSER_RPC_HOST ||
+        (url.port && url.port !== "443") ||
+        url.username || url.password || url.pathname !== "/" ||
+        url.search || url.hash) {
+      throw new Error("RPC URL must be the official Onyx-1 HTTPS endpoint.");
+    }
+    return `https://${BROWSER_RPC_HOST}:443`;
+  }
+
+  function validatePackagePath(value) {
+    const pkg = String(value || "").trim().replace(/^\/+|\/+$/g, "");
+    if (pkg.length > 512 || !/^gno\.land\/(?:r|p)\/[A-Za-z0-9._/-]+$/.test(pkg) ||
+        pkg.split("/").some((part) => !part || part === "." || part === "..")) {
+      throw new Error("Enter a valid Gno realm or pure package path.");
+    }
+    return pkg;
+  }
+
   async function abciQuery(rpcUrl, path, data) {
-    const rpc = rpcUrl.replace(/\/+$/, "");
+    const rpc = validateBrowserRPCUrl(rpcUrl);
     const url = `${rpc}/abci_query?path=${encodeURIComponent(`"${path}"`)}&data=0x${toHexUtf8(data)}`;
-    const response = await fetch(url);
+    const response = await fetch(url, { cache: "no-store", redirect: "error" });
     if (!response.ok) throw new Error(`RPC HTTP ${response.status}`);
     const envelope = await response.json();
     const base = envelope?.result?.response?.ResponseBase;
@@ -163,7 +198,7 @@ func Render(path string) string {
   }
 
   async function fetchRemoteFiles(rpcUrl, pkgPath) {
-    const pkg = pkgPath.replace(/^\/+|\/+$/g, "");
+    const pkg = validatePackagePath(pkgPath);
     const listing = await abciQuery(rpcUrl, "vm/qfile", pkg);
     const files = {};
     for (const line of listing.split("\n")) {
@@ -436,17 +471,96 @@ func Render(path string) string {
     `).join("");
   }
 
-  function renderScannerResult(data) {
+  function setScanActionsEnabled(enabled) {
+    $("exportSarifBtn").disabled = !enabled;
+    $("exportJsonBtn").disabled = !enabled;
+    $("publishAdenaBtn").disabled = !enabled;
+  }
+
+  function clearScanResultDisplay(title, detail) {
+    setGrade($("gradeDisplay"), "—");
+    $("verdictTitle").textContent = title;
+    $("verdictMeta").textContent = detail;
+    $("digestLine").textContent = "";
+    $("findingsList").innerHTML = `<div class="empty-state large">${esc(detail)}</div>`;
+    setCommandMetrics(null);
+  }
+
+  function invalidateScanResult() {
+    scanGeneration++;
+    lastScanData = null;
+    lastScanSnapshot = null;
+    setScanActionsEnabled(false);
+    clearScanResultDisplay("Inputs changed", "Run analysis again to update this result.");
+  }
+
+  function beginScan(title, detail) {
+    scanGeneration++;
+    lastScanData = null;
+    lastScanSnapshot = null;
+    setScanActionsEnabled(false);
+    setCommandMetrics(null);
+    setScannerLoading(title, detail);
+    return scanGeneration;
+  }
+
+  function failScan(generation, title, error) {
+    if (generation !== scanGeneration) return;
+    lastScanData = null;
+    lastScanSnapshot = null;
+    setScanActionsEnabled(false);
+    setCommandMetrics(null);
+    setScannerLoading(title, error?.message || String(error));
+  }
+
+  function selectedScanMode() {
+    return document.querySelector(".segmented-button.active")?.dataset.scanMode || "source";
+  }
+
+  function scanInputsMatch(snapshot) {
+    if (!snapshot || selectedScanMode() !== snapshot.mode) return false;
+    if (snapshot.mode === "source") {
+      const target = $("sourceTarget").value.trim() || DEFAULT_TARGET;
+      return $("sourceEditor").value === snapshot.source && target === snapshot.target;
+    }
+    const rpc = $("rpcInput").value.trim() || DEFAULT_RPC;
+    const pkg = $("pkgInput").value.trim();
+    return rpc === snapshot.rpcInput && pkg === snapshot.pkgInput;
+  }
+
+  function currentScanData() {
+    if (!lastScanData || !lastScanSnapshot) return null;
+    if (!scanInputsMatch(lastScanSnapshot)) {
+      invalidateScanResult();
+      return null;
+    }
+    return lastScanData;
+  }
+
+  function validateScanResponse(data) {
+    const report = data?.report;
+    if (!report || typeof report.target !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(report.sourceHash || "") ||
+        !/^[a-f0-9]{64}$/i.test(report.reportDigest || "") ||
+        typeof report.grade !== "string" || !Number.isFinite(report.score) ||
+        !report.counts || !Array.isArray(report.findings) && report.findings != null) {
+      throw new Error("Analyzer returned an invalid scan response.");
+    }
+    return data;
+  }
+
+  function renderScannerResult(data, snapshot, generation) {
+    if (generation !== scanGeneration || !scanInputsMatch(snapshot)) return;
+    validateScanResponse(data);
     lastScanData = data;
+    lastScanSnapshot = snapshot;
     const report = data.report;
     setGrade($("gradeDisplay"), report.grade);
     $("verdictTitle").textContent = `${report.target} — Grade ${report.grade} (${report.score}/100)`;
     $("verdictMeta").textContent = `${report.filesScanned} files · Critical ${report.counts.critical} · High ${report.counts.high} · Medium ${report.counts.medium} · Low ${report.counts.low}`;
     $("digestLine").textContent = `SOURCE ${report.sourceHash}  REPORT ${report.reportDigest}`;
     renderFindings(report.findings);
-    $("exportSarifBtn").disabled = false;
-    $("exportJsonBtn").disabled = false;
-    $("publishAdenaBtn").disabled = false;
+    setScanActionsEnabled(true);
     setCommandMetrics(report.counts);
     saveRecentScan(report, data.mode || "source");
   }
@@ -466,86 +580,101 @@ func Render(path string) string {
     $("findingsList").innerHTML = `<div class="empty-state large">${esc(detail)}</div>`;
   }
 
+  async function requestScanAPI(endpoint, payload) {
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify(payload)
+      });
+    } catch (error) {
+      if (error?.name === "TypeError") return null;
+      throw error;
+    }
+    if (response.status === 404 || response.status === 405) return null;
+    let data;
+    try {
+      data = await response.json();
+    } catch (_) {
+      throw new Error("Analysis API returned invalid JSON.");
+    }
+    if (!response.ok) {
+      throw new Error(data?.error || `Analysis API returned HTTP ${response.status}`);
+    }
+    return validateScanResponse(data);
+  }
+
   async function scanSource() {
     const source = $("sourceEditor").value;
-    const target = $("sourceTarget").value.trim() || "gno.land/r/sandbox/contract";
-    const generation = ++sourceScanGeneration;
-    const submittedSource = source;
+    const target = $("sourceTarget").value.trim() || DEFAULT_TARGET;
+    const snapshot = { mode: "source", source, target };
+    const generation = beginScan("Analyzing source", "Running the deterministic analyzer");
     if (!source.trim()) {
-      sourceScanGeneration++;
       setScannerLoading("Source is required", "Paste Gno source before running analysis.");
       return;
     }
-    setScannerLoading("Analyzing source", "Running the deterministic Go WASM analyzer");
     try {
       let data = null;
-      try {
-        const response = await fetch("/api/scan/source", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          cache: "no-store",
-          body: JSON.stringify({
+      if (location.protocol === "http:" || location.protocol === "https:") {
+        data = await requestScanAPI("/api/scan/source", {
             target,
             filename: "contract.gno",
-            source: submittedSource,
+            source,
             chainId: CHAIN_ID
-          })
         });
-        if (!response.ok) {
-          const payload = await response.json().catch(() => ({}));
-          throw new Error(payload.error || `Source analysis API returned HTTP ${response.status}`);
-        }
-        data = await response.json();
-        data.mode = "source";
-      } catch (apiError) {
-        if (location.protocol === "http:" || location.protocol === "https:") {
-          data = runWASMAnalyze(target, { "contract.gno": submittedSource });
-          data.mode = "source";
-          data.wasmFallback = true;
-        } else {
-          throw apiError;
-        }
       }
-      if (generation !== sourceScanGeneration || $("sourceEditor").value !== submittedSource) {
-        return;
+      if (!data) {
+        data = runWASMAnalyze(target, { "contract.gno": source });
+        data.wasmFallback = true;
       }
-      renderScannerResult(data);
+      data.mode = "source";
+      renderScannerResult(data, snapshot, generation);
     } catch (error) {
-      if (generation === sourceScanGeneration) {
-        setScannerLoading("Analysis failed", error.message);
-      }
+      failScan(generation, "Analysis failed", error);
     }
   }
 
   async function scanRemote() {
-    const rpc = $("rpcInput").value.trim() || DEFAULT_RPC;
-    const pkg = $("pkgInput").value.trim();
-    if (!pkg) {
-      setScannerLoading("Package path is required", "Enter a Gno realm or pure package path.");
-      return;
-    }
-    setScannerLoading("Fetching live source", `Querying vm/qfile at ${rpc}`);
+    const rpcInput = $("rpcInput").value.trim() || DEFAULT_RPC;
+    const pkgInput = $("pkgInput").value.trim();
+    const snapshot = { mode: "remote", rpcInput, pkgInput };
+    const generation = beginScan("Fetching live source", "Validating the Onyx-1 RPC and package path.");
     try {
-      const files = await fetchRemoteFiles(rpc, pkg);
-      const data = runWASMAnalyze(pkg, files);
-      data.mode = "remote";
-      data.sourceFiles = files;
-      try {
-        const raw = await abciQuery(rpc, "vm/qrender", `${IRONCLAD_REALM}:json/pkg/${pkg}`);
-        data.onChainAttestation = JSON.parse(raw);
-      } catch (_) {
-        data.onChainAttestation = null;
+      const rpc = validateBrowserRPCUrl(rpcInput);
+      const pkg = validatePackagePath(pkgInput);
+      let data = null;
+      if (location.protocol === "http:" || location.protocol === "https:") {
+        data = await requestScanAPI("/api/scan/remote", {
+          rpc,
+          pkgPath: pkg,
+          chainId: CHAIN_ID
+        });
       }
-      renderScannerResult(data);
+      if (!data) {
+        const files = await fetchRemoteFiles(rpc, pkg);
+        data = runWASMAnalyze(pkg, files);
+        data.sourceFiles = files;
+        try {
+          const raw = await abciQuery(rpc, "vm/qrender", `${IRONCLAD_REALM}:json/pkg/${pkg}`);
+          data.onChainAttestation = JSON.parse(raw);
+        } catch (_) {
+          data.onChainAttestation = null;
+        }
+        data.wasmFallback = true;
+      }
+      data.mode = "remote";
+      renderScannerResult(data, snapshot, generation);
     } catch (error) {
-      setScannerLoading("Remote scan failed", error.message);
+      failScan(generation, "Remote scan failed", error);
     }
   }
 
   function runScanner() {
-    const active = document.querySelector(".segmented-button.active")?.dataset.scanMode || "source";
-    if (active === "remote") scanRemote();
-    else scanSource();
+    const active = selectedScanMode();
+    if (active === "remote") return scanRemote();
+    return scanSource();
   }
 
   function downloadFile(name, text, mime) {
@@ -561,8 +690,9 @@ func Render(path string) string {
   }
 
   function exportSARIF() {
-    if (!lastScanData) return;
-    const report = lastScanData.report;
+    const scanData = currentScanData();
+    if (!scanData) return;
+    const report = scanData.report;
     const sarif = {
       version: "2.1.0",
       $schema: "https://json.schemastore.org/sarif-2.1.0.json",
@@ -582,9 +712,29 @@ func Render(path string) string {
   }
 
   async function publishAttestation() {
-    if (!lastScanData) return;
-    const report = lastScanData.report;
+    const scanData = currentScanData();
+    if (!scanData) return;
+    const report = scanData.report;
+    const unsupportedRules = (report.rulesTriggered || []).filter((rule) => !V1_REGISTRY_RULES.has(rule));
+    if (unsupportedRules.length) {
+      $("walletActivity").innerHTML =
+        `<div class="finding-card MEDIUM"><div class="finding-id">PublishAttestation unavailable</div><div class="finding-message">The deployed V1 registry does not accept these analyzer rules: ${esc(unsupportedRules.join(", "))}. No transaction was sent.</div></div>`;
+      return;
+    }
+
+    const scanInputs = [
+      $("sourceEditor"), $("sourceTarget"), $("rpcInput"), $("pkgInput"),
+      $("runScannerBtn"), $("clearScannerBtn"), $("scanRemoteTopBtn"),
+      ...document.querySelectorAll(".segmented-button")
+    ];
+    const originalDisabled = scanInputs.map((element) => element.disabled);
+    scanInputs.forEach((element) => { element.disabled = true; });
+    setScanActionsEnabled(false);
+    let published = false;
     try {
+      if (currentScanData() !== scanData) {
+        throw new Error("Scan inputs changed; rerun analysis before publishing.");
+      }
       const response = await callAdenaContract(
         "PublishAttestation",
         [
@@ -603,13 +753,17 @@ func Render(path string) string {
         ],
         `GnoSentinel PublishAttestation ${report.target}`
       );
+      published = true;
       $("walletActivity").innerHTML =
         `<div class="finding-card HIGH"><div class="finding-id">PublishAttestation</div><div class="finding-message">Transaction accepted: ${esc(response.data?.hash || "hash unavailable")}</div></div>`;
-      await loadRegistry();
     } catch (error) {
       $("walletActivity").innerHTML =
         `<div class="finding-card MEDIUM"><div class="finding-id">PublishAttestation</div><div class="finding-message">${esc(error.message || "Adena transaction was not completed.")}</div></div>`;
+    } finally {
+      scanInputs.forEach((element, index) => { element.disabled = originalDisabled[index]; });
+      setScanActionsEnabled(Boolean(currentScanData()));
     }
+    if (published) await loadRegistry();
   }
 
   function initLab() {
@@ -669,9 +823,111 @@ func Render(path string) string {
     }).join("");
   }
 
+  function registryText(value) {
+    return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+      ? String(value)
+      : "";
+  }
+
+  function registryTextCell(value, className = "") {
+    const cell = document.createElement("td");
+    if (className) cell.className = className;
+    cell.textContent = registryText(value);
+    return cell;
+  }
+
+  function registryBadge(value, className) {
+    const badge = document.createElement("span");
+    badge.className = `badge ${className}`;
+    badge.textContent = registryText(value);
+    return badge;
+  }
+
+  function setRegistryMessage(body, colspan, message) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = colspan;
+    cell.className = "empty-state";
+    cell.textContent = message;
+    row.appendChild(cell);
+    body.replaceChildren(row);
+  }
+
+  function isValidRegistryID(value) {
+    return Number.isSafeInteger(value) && value >= 0;
+  }
+
+  function verificationDiagnostics(result, record) {
+    const checks = [
+      ["Record structure", result.structuralValidity],
+      ["Digest", result.digestIntegrity],
+      ["Registry", result.registryIntegrity],
+      ["Source", result.sourceAvailability],
+      ["Reproduction", result.reproducibility],
+      ["Report metadata", result.reportMetadata]
+    ];
+    const details = checks
+      .filter(([, check]) => check && ["mismatch", "invalid", "unavailable"].includes(check.status))
+      .map(([label, check]) => {
+        const message = registryText(check.message);
+        return message ? `${label}: ${message}` : "";
+      })
+      .filter(Boolean);
+
+    const addDifference = (label, expected, actual) => {
+      const expectedText = registryText(expected);
+      const actualText = registryText(actual);
+      if (expectedText && actualText && expectedText !== actualText) {
+        details.push(`${label}: expected ${expectedText}; recomputed ${actualText}`);
+      }
+    };
+
+    if (result.reproducibility?.status === "mismatch") {
+      addDifference("Source hash", record.sourceHash, result.recomputedSource);
+      addDifference("Report digest", record.reportDigest, result.recomputedReport);
+      addDifference("Attestation digest", record.digest, result.recomputedDigest);
+    }
+    if (result.registryIntegrity?.status === "mismatch") {
+      addDifference("Package target", record.targetPkgPath, result.pkgPath);
+    }
+    if (result.reportMetadata?.status === "mismatch") {
+      addDifference("Grade", record.grade, result.grade);
+      addDifference("Score", record.score, result.score);
+    }
+    return details;
+  }
+
+  function renderVerificationResult(cell, result, record) {
+    const status = registryText(result.overall);
+    const statusClass = new Set(["verified", "partial", "mismatch", "invalid", "unavailable"]).has(status)
+      ? status
+      : "unavailable";
+    const badge = registryBadge(status.toUpperCase(), statusClass);
+    const details = verificationDiagnostics(result, record);
+    if (status !== "verified" && !details.length) {
+      details.push("No failed-check details were returned by the verifier.");
+    }
+    const nodes = [badge];
+    for (const message of details) {
+      const detail = document.createElement("small");
+      detail.className = "verification-detail";
+      detail.textContent = message;
+      nodes.push(detail);
+    }
+    cell.replaceChildren(...nodes);
+  }
+
+  function renderVerificationFailure(cell, message) {
+    const badge = registryBadge("UNAVAILABLE", "unavailable");
+    const detail = document.createElement("small");
+    detail.className = "verification-detail";
+    detail.textContent = registryText(message);
+    cell.replaceChildren(badge, detail);
+  }
+
   async function loadRegistry() {
     const rpc = $("rpcInput")?.value.trim() || DEFAULT_RPC;
-    $("registryTableBody").innerHTML = `<tr><td colspan="8" class="empty-state">Loading live attestations</td></tr>`;
+    setRegistryMessage($("registryTableBody"), 8, "Loading live attestations");
     try {
       const [summaryRaw, recordsRaw] = await Promise.all([
         abciQuery(rpc, "vm/qrender", `${IRONCLAD_REALM}:json/summary`),
@@ -679,14 +935,19 @@ func Render(path string) string {
       ]);
       const summary = JSON.parse(summaryRaw);
       const records = JSON.parse(recordsRaw);
-      registryAttestations = Array.isArray(records) ? records : [];
-      $("registryAttestationCount").textContent = summary.attestations ?? "0";
-      $("registryPackageCount").textContent = summary.packages ?? "0";
-      $("registryAuditorCount").textContent = summary.auditors ?? "0";
-      $("registryChallengeCount").textContent = summary.challenges ?? "0";
-      $("registryHeight").textContent = summary.height ? `Block ${summary.height}` : "Block height unavailable";
-      $("commandRegistry").textContent = `${summary.attestations ?? 0} records`;
-      $("commandRegistryDetail").textContent = `${summary.packages ?? 0} packages`;
+      if (!summary || typeof summary !== "object" || Array.isArray(summary) ||
+          !Array.isArray(records) ||
+          !records.every((record) => record && typeof record === "object" && !Array.isArray(record))) {
+        throw new Error("Registry returned malformed data");
+      }
+      registryAttestations = records;
+      $("registryAttestationCount").textContent = registryText(summary.attestations ?? "0");
+      $("registryPackageCount").textContent = registryText(summary.packages ?? "0");
+      $("registryAuditorCount").textContent = registryText(summary.auditors ?? "0");
+      $("registryChallengeCount").textContent = registryText(summary.challenges ?? "0");
+      $("registryHeight").textContent = summary.height ? `Block ${registryText(summary.height)}` : "Block height unavailable";
+      $("commandRegistry").textContent = `${registryText(summary.attestations ?? 0)} records`;
+      $("commandRegistryDetail").textContent = `${registryText(summary.packages ?? 0)} packages`;
       $("sidebarNetworkStatus").textContent = "Registry reachable";
       $("sidebarNetworkDot").className = "status-dot sage";
       $("commandNetwork").textContent = "onyx-1";
@@ -694,7 +955,7 @@ func Render(path string) string {
       renderRecentAttestations();
     } catch (error) {
       registryAttestations = [];
-      $("registryTableBody").innerHTML = `<tr><td colspan="8" class="empty-state">Registry unavailable: ${esc(error.message)}</td></tr>`;
+      setRegistryMessage($("registryTableBody"), 8, `Registry unavailable: ${registryText(error.message)}`);
       $("registryAttestationCount").textContent = "—";
       $("registryPackageCount").textContent = "—";
       $("registryAuditorCount").textContent = "—";
@@ -702,7 +963,7 @@ func Render(path string) string {
       $("registryHeight").textContent = "Network status unavailable";
       $("commandRegistry").textContent = "Unavailable";
       $("commandRegistryDetail").textContent = "RPC query failed";
-      $("recentAttestationsBody").innerHTML = `<tr><td colspan="3" class="empty-state">Registry unavailable</td></tr>`;
+      setRegistryMessage($("recentAttestationsBody"), 3, "Registry unavailable");
       $("sidebarNetworkStatus").textContent = "RPC unavailable";
       $("sidebarNetworkDot").className = "status-dot coral";
       $("commandNetworkDetail").textContent = "Registry RPC failed";
@@ -712,45 +973,76 @@ func Render(path string) string {
   function renderRecentAttestations() {
     const body = $("recentAttestationsBody");
     if (!registryAttestations.length) {
-      body.innerHTML = `<tr><td colspan="3" class="empty-state">No attestations loaded</td></tr>`;
+      setRegistryMessage(body, 3, "No attestations loaded");
       return;
     }
-    body.innerHTML = registryAttestations.slice(0, 6).map((record) => `
-      <tr>
-        <td class="mono">${esc(record.targetPkgPath)}</td>
-        <td>${esc(record.grade)} <span class="mono">${esc(record.score)}</span></td>
-        <td><span class="badge ${record.status === "valid" ? "verified" : "unavailable"}">${esc(record.status)}</span></td>
-      </tr>
-    `).join("");
+    body.replaceChildren();
+    for (const record of registryAttestations.slice(0, 6)) {
+      const row = document.createElement("tr");
+      row.appendChild(registryTextCell(record.targetPkgPath, "mono"));
+      const gradeCell = document.createElement("td");
+      gradeCell.textContent = `${registryText(record.grade)} `;
+      const score = document.createElement("span");
+      score.className = "mono";
+      score.textContent = registryText(record.score);
+      gradeCell.appendChild(score);
+      row.appendChild(gradeCell);
+      const statusCell = document.createElement("td");
+      statusCell.appendChild(registryBadge(record.status, record.status === "valid" ? "verified" : "unavailable"));
+      row.appendChild(statusCell);
+      body.appendChild(row);
+    }
   }
 
   function renderRegistry() {
+    const body = $("registryTableBody");
+    registryVerificationCells = new Map();
     if (!registryAttestations.length) {
-      $("registryTableBody").innerHTML = `<tr><td colspan="8" class="empty-state">No on-chain attestations found</td></tr>`;
+      setRegistryMessage(body, 8, "No on-chain attestations found");
       return;
     }
-    $("registryTableBody").innerHTML = registryAttestations.map((record) => `
-      <tr>
-        <td class="mono">#${record.id}</td>
-        <td class="mono">${esc(record.targetPkgPath)}</td>
-        <td class="mono">${esc(record.analyzerVersion)}</td>
-        <td>${esc(record.grade)} <span class="mono">${esc(record.score)}</span></td>
-        <td class="mono">${record.critical}/${record.high}/${record.medium}/${record.low}</td>
-        <td><span class="badge ${record.status === "valid" ? "verified" : "unavailable"}">${esc(record.status)}</span></td>
-        <td id="verification-${record.id}"><span class="badge neutral">Not checked</span></td>
-        <td><button class="text-button" data-verify-attestation="${record.id}">Verify</button></td>
-      </tr>
-    `).join("");
-    document.querySelectorAll("[data-verify-attestation]").forEach((button) => {
-      button.addEventListener("click", () => verifyAttestation(Number(button.dataset.verifyAttestation)));
-    });
+    body.replaceChildren();
+    for (const record of registryAttestations) {
+      const row = document.createElement("tr");
+      row.appendChild(registryTextCell(`#${registryText(record.id)}`, "mono"));
+      row.appendChild(registryTextCell(record.targetPkgPath, "mono"));
+      row.appendChild(registryTextCell(record.analyzerVersion, "mono"));
+      const gradeCell = document.createElement("td");
+      gradeCell.textContent = `${registryText(record.grade)} `;
+      const score = document.createElement("span");
+      score.className = "mono";
+      score.textContent = registryText(record.score);
+      gradeCell.appendChild(score);
+      row.appendChild(gradeCell);
+      row.appendChild(registryTextCell(
+        [record.critical, record.high, record.medium, record.low].map(registryText).join("/"),
+        "mono"
+      ));
+      const statusCell = document.createElement("td");
+      statusCell.appendChild(registryBadge(record.status, record.status === "valid" ? "verified" : "unavailable"));
+      row.appendChild(statusCell);
+
+      const verificationCell = document.createElement("td");
+      verificationCell.appendChild(registryBadge("Not checked", "neutral"));
+      row.appendChild(verificationCell);
+      registryVerificationCells.set(record, verificationCell);
+
+      const actionCell = document.createElement("td");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "text-button";
+      button.textContent = "Verify";
+      button.disabled = !isValidRegistryID(record.id);
+      button.addEventListener("click", () => verifyAttestation(record, verificationCell));
+      actionCell.appendChild(button);
+      row.appendChild(actionCell);
+      body.appendChild(row);
+    }
   }
 
-  async function verifyAttestation(id) {
-    const record = registryAttestations.find((item) => item.id === id);
-    if (!record) return;
-    const cell = $(`verification-${id}`);
-    cell.innerHTML = `<span class="badge neutral">Fetching source</span>`;
+  async function verifyAttestation(record, cell) {
+    if (!record || !cell || !isValidRegistryID(record.id)) return;
+    cell.replaceChildren(registryBadge("Fetching source", "neutral"));
     const rpc = $("rpcInput")?.value.trim() || DEFAULT_RPC;
     let files = {};
     let sourceError = "";
@@ -769,16 +1061,15 @@ func Render(path string) string {
         sourceAvailable: !sourceError,
         sourceError
       });
-      const status = result.overall;
-      cell.innerHTML = `<span class="badge ${esc(status)}" title="${esc(result.digestIntegrity.message)}">${esc(status.toUpperCase())}</span>`;
+      renderVerificationResult(cell, result, record);
     } catch (error) {
-      cell.innerHTML = `<span class="badge unavailable" title="${esc(error.message)}">UNAVAILABLE</span>`;
+      renderVerificationFailure(cell, error.message);
     }
   }
 
   async function verifyAllAttestations() {
     for (const record of registryAttestations) {
-      await verifyAttestation(record.id);
+      await verifyAttestation(record, registryVerificationCells.get(record));
     }
   }
 
@@ -807,21 +1098,17 @@ func Render(path string) string {
       button.addEventListener("click", () => {
         document.querySelectorAll(".segmented-button").forEach((item) => item.classList.remove("active"));
         button.classList.add("active");
+        invalidateScanResult();
         const remote = button.dataset.scanMode === "remote";
         $("sourceScanControls").hidden = remote;
         $("remoteScanControls").hidden = !remote;
       });
     });
     $("runScannerBtn").addEventListener("click", runScanner);
-    $("sourceEditor").addEventListener("input", () => {
-      sourceScanGeneration++;
-      $("publishAdenaBtn").disabled = true;
-      $("exportSarifBtn").disabled = true;
-      $("exportJsonBtn").disabled = true;
-    });
-    $("sourceTarget").addEventListener("input", () => {
-      sourceScanGeneration++;
-    });
+    $("sourceEditor").addEventListener("input", invalidateScanResult);
+    $("sourceTarget").addEventListener("input", invalidateScanResult);
+    $("rpcInput").addEventListener("input", invalidateScanResult);
+    $("pkgInput").addEventListener("input", invalidateScanResult);
     $("scanRemoteTopBtn").addEventListener("click", () => {
       switchView("scanner");
       document.querySelector('.segmented-button[data-scan-mode="remote"]').click();
@@ -829,21 +1116,15 @@ func Render(path string) string {
     });
     $("clearScannerBtn").addEventListener("click", () => {
       $("sourceEditor").value = "";
-      $("findingsList").innerHTML = `<div class="empty-state large">Run a source or remote package scan to inspect findings.</div>`;
-      setGrade($("gradeDisplay"), "—");
-      $("verdictTitle").textContent = "Ready to scan";
-      $("verdictMeta").textContent = "No result generated";
-      $("digestLine").textContent = "";
-      lastScanData = null;
-      $("exportSarifBtn").disabled = true;
-      $("exportJsonBtn").disabled = true;
-      $("publishAdenaBtn").disabled = true;
+      invalidateScanResult();
+      clearScanResultDisplay("Ready to scan", "No result generated");
     });
     $("exportSarifBtn").addEventListener("click", exportSARIF);
     $("exportJsonBtn").addEventListener("click", () => {
-      if (!lastScanData) return;
-      const slug = lastScanData.report.target.replace(/[^a-zA-Z0-9_-]+/g, "_");
-      downloadFile(`${slug}.gnosentinel.json`, JSON.stringify(lastScanData, null, 2), "application/json");
+      const scanData = currentScanData();
+      if (!scanData) return;
+      const slug = scanData.report.target.replace(/[^a-zA-Z0-9_-]+/g, "_");
+      downloadFile(`${slug}.gnosentinel.json`, JSON.stringify(scanData, null, 2), "application/json");
     });
     $("publishAdenaBtn").addEventListener("click", publishAttestation);
 

@@ -9,11 +9,27 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
+
+const maxFindingSnippetBytes = 512
 
 var (
 	reStandaloneCrossing = regexp.MustCompile(`(?m)^(\s*)crossing\(\)\s*$`)
 )
+
+func limitFindingSnippet(snippet string) string {
+	if len(snippet) <= maxFindingSnippetBytes {
+		return snippet
+	}
+
+	const suffix = "..."
+	end := maxFindingSnippetBytes - len(suffix)
+	for end > 0 && !utf8.RuneStart(snippet[end]) {
+		end--
+	}
+	return snippet[:end] + suffix
+}
 
 func preprocessGno(src string) string {
 	return reStandaloneCrossing.ReplaceAllString(src, "${1}_ = gno__crossing()")
@@ -177,7 +193,7 @@ func AnalyzeSources(target string, files map[string]string) Report {
 		position := fset.Position(pos)
 		snip := ""
 		if position.Line >= 1 && position.Line <= len(pf.lines) {
-			snip = strings.TrimSpace(pf.lines[position.Line-1])
+			snip = limitFindingSnippet(strings.TrimSpace(pf.lines[position.Line-1]))
 		}
 		// Support explicit //ironclad:ignore RULE-ID inline suppression
 		if position.Line >= 1 && position.Line <= len(pf.lines) {

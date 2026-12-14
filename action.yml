@@ -1,5 +1,5 @@
-name: "Ironclad Gno.land Security Scanner"
-description: "Deterministic 15-rule Go AST static security analyzer for Gno.land smart contracts (gno-security.md + PR #5068) with SARIF v2.1.0 output."
+name: "GnoSentinel Gno.land Security Scanner"
+description: "Deterministic 17-rule Go AST static security analyzer for Gno.land smart contracts (+ PARSE-ERR) with SARIF v2.1.0 output."
 branding:
   icon: "shield"
   color: "green"
