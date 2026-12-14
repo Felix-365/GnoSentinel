@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214">
+  <title>GnoSentinel — Gno.land Security Platform</title>
+  <link rel="icon" type="image/svg+xml" href="logo-icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="logo.svg" alt="GnoSentinel Security Platform" width="204" height="40">
+      </div>
+
+      <nav class="main-nav" aria-label="Primary navigation">
+        <button class="nav-item active" data-view="command">
+          <span class="nav-icon">⌘</span><span>Command Center</span>
+        </button>
+        <button class="nav-item" data-view="scanner">
+          <span class="nav-icon">◎</span><span>Security Scanner</span>
+        </button>
+        <button class="nav-item" data-view="lab">
+          <span class="nav-icon">◇</span><span>Exploit Lab</span>
+        </button>
+        <button class="nav-item" data-view="registry">
+          <span class="nav-icon">▣</span><span>Attestation Registry</span>
+        </button>
+        <button class="nav-item" data-view="wallet">
+          <span class="nav-icon">◈</span><span>Wallet &amp; Identity</span>
+        </button>
+        <button class="nav-item" data-view="rules">
+          <span class="nav-icon">≡</span><span>System &amp; Rules</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="network-state">
+          <span class="status-dot amber" id="sidebarNetworkDot"></span>
+          <div><strong id="sidebarNetwork">onyx-1</strong><small id="sidebarNetworkStatus">Checking RPC</small></div>
+        </div>
+        <button class="icon-button sidebar-close" id="sidebarClose" aria-label="Close navigation">×</button>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="icon-button menu-button" id="menuButton" aria-label="Open navigation">☰</button>
+        <div class="breadcrumb"><span>GnoSentinel</span><b>/</b><strong id="breadcrumbTitle">Command Center</strong></div>
+        <div class="topbar-actions">
+          <div class="engine-status" id="engineStatus"><span class="status-dot"></span><span>Engine loading</span></div>
+          <button class="wallet-button" id="connectAdenaBtn">Connect Adena</button>
+        </div>
+      </header>
+
+      <div class="view-container">
+        <section class="view active" id="view-command">
+          <div class="page-heading">
+            <div><p class="eyebrow">SYSTEM OVERVIEW</p><h1>Command Center</h1></div>
+            <div class="heading-actions"><button class="button secondary" id="refreshCommandBtn">Refresh</button><button class="button primary" data-go-scanner>Run security scan</button></div>
+          </div>
+
+          <div class="status-grid">
+            <article class="status-card"><div class="status-card-label">Analyzer engine</div><div class="status-card-value" id="commandEngine">Loading</div><small id="commandEngineDetail">Initializing WASM</small></article>
+            <article class="status-card"><div class="status-card-label">Network</div><div class="status-card-value" id="commandNetwork">onyx-1</div><small id="commandNetworkDetail">Checking connection</small></article>
+            <article class="status-card"><div class="status-card-label">Adena wallet</div><div class="status-card-value" id="commandWallet">Disconnected</div><small id="commandWalletDetail">No account connected</small></article>
+            <article class="status-card"><div class="status-card-label">Registry</div><div class="status-card-value" id="commandRegistry">—</div><small id="commandRegistryDetail">Loading attestations</small></article>
+          </div>
+
+          <div class="severity-grid">
+            <article class="metric-panel critical"><span>CRITICAL</span><strong id="metricCritical">—</strong><small>Current result set</small></article>
+            <article class="metric-panel high"><span>HIGH</span><strong id="metricHigh">—</strong><small>Current result set</small></article>
+            <article class="metric-panel medium"><span>MEDIUM</span><strong id="metricMedium">—</strong><small>Current result set</small></article>
+            <article class="metric-panel low"><span>LOW</span><strong id="metricLow">—</strong><small>Current result set</small></article>
+          </div>
+
+          <div class="command-grid">
+            <section class="panel">
+              <div class="panel-header"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Scan history</h2></div><button class="text-button" data-go-scanner>Open scanner</button></div>
+              <div class="table-wrap"><table><thead><tr><th>Target</th><th>Grade</th><th>Findings</th><th>Status</th></tr></thead><tbody id="recentScansBody"><tr><td colspan="4" class="empty-state">No local scans yet</td></tr></tbody></table></div>
+            </section>
+            <section class="panel">
+              <div class="panel-header"><div><p class="eyebrow">ON-CHAIN</p><h2>Recent attestations</h2></div><button class="text-button" data-go-registry>View registry</button></div>
+              <div class="table-wrap"><table><thead><tr><th>Package</th><th>Grade</th><th>Status</th></tr></thead><tbody id="recentAttestationsBody"><tr><td colspan="3" class="empty-state">Loading registry</td></tr></tbody></table></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="view-scanner">
+          <div class="page-heading"><div><p class="eyebrow">ANALYSIS WORKBENCH</p><h1>Security Scanner</h1></div><div class="heading-actions"><button class="button secondary" id="clearScannerBtn">Clear</button><button class="button primary" id="scanRemoteTopBtn">Scan package</button></div></div>
+          <div class="scanner-layout">
+            <aside class="panel scanner-controls">
+              <div class="segmented" role="tablist"><button class="segmented-button active" data-scan-mode="source">Source</button><button class="segmented-button" data-scan-mode="remote">Live package</button></div>
+              <div id="sourceScanControls">
+                <label for="sourceTarget">Package label</label><input id="sourceTarget" value="gno.land/r/sandbox/contract">
+                <label for="sourceEditor">Gno source</label><textarea id="sourceEditor" spellcheck="false" rows="18" placeholder="package demo"></textarea>
+              </div>
+              <div id="remoteScanControls" hidden>
+                <label for="rpcInput">RPC endpoint</label><input id="rpcInput" value="https://rpc.onyx.testnets.gno.land:443">
+                <label for="pkgInput">Package or realm path</label><input id="pkgInput" value="gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad">
+              </div>
+              <button class="button primary full" id="runScannerBtn">Run analysis</button>
+              <div class="export-row"><button class="button secondary" id="exportSarifBtn" disabled>SARIF</button><button class="button secondary" id="exportJsonBtn" disabled>JSON</button></div>
+              <button class="button secondary full" id="publishAdenaBtn" disabled style="margin-top:8px">Publish attestation</button>
+            </aside>
+            <div class="scanner-results">
+              <section class="verdict-panel panel">
+                <div class="grade-display" id="gradeDisplay">—</div>
+                <div class="verdict-copy"><p class="eyebrow">ANALYSIS RESULT</p><h2 id="verdictTitle">Ready to scan</h2><div id="verdictMeta">No result generated</div><div class="digest-row" id="digestLine"></div></div>
+              </section>
+              <section class="panel findings-panel">
+                <div class="panel-header"><div><p class="eyebrow">DETECTED FINDINGS</p><h2>Finding stream</h2></div><div class="finding-filter" id="findingFilter"><button class="filter active" data-severity="ALL">All</button><button class="filter" data-severity="CRITICAL">Critical</button><button class="filter" data-severity="HIGH">High</button><button class="filter" data-severity="MEDIUM">Medium</button><button class="filter" data-severity="LOW">Low</button></div></div>
+                <div id="findingsList" class="findings-list"><div class="empty-state large">Run a source or remote package scan to inspect findings.</div></div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-lab">
+          <div class="page-heading"><div><p class="eyebrow">STATIC VALIDATION</p><h1>Exploit Lab</h1></div><span class="environment-badge">WASM sandbox · no execution</span></div>
+          <div class="lab-layout">
+            <aside class="panel scenario-panel"><div class="panel-header"><h2>Security scenarios</h2></div><div id="scenarioList" class="scenario-list"></div></aside>
+            <section class="panel lab-editor"><div class="panel-header"><div><p class="eyebrow">SOURCE</p><h2 id="scenarioTitle">Select a scenario</h2></div><div><button class="button secondary" id="restoreScenarioBtn">Restore</button><button class="button primary" id="applySafeScenarioBtn">Apply safe variant</button></div></div><textarea id="labEditor" spellcheck="false"></textarea></section>
+            <section class="panel lab-result"><div class="panel-header"><div><p class="eyebrow">DETERMINISTIC RESULT</p><h2 id="labVerdict">Ready</h2></div><div class="grade-display small" id="labGrade">—</div></div><div class="code-view" id="labCodeView"></div><div id="labFindings" class="lab-findings"></div></section>
+          </div>
+        </section>
+
+        <section class="view" id="view-registry">
+          <div class="page-heading"><div><p class="eyebrow">ONYX-1</p><h1>Attestation Registry</h1></div><div class="heading-actions"><button class="button secondary" id="refreshRegistryBtn">Refresh chain</button><button class="button primary" id="verifyAllRegistryBtn">Verify visible records</button></div></div>
+          <div class="registry-summary status-grid">
+            <article class="status-card"><div class="status-card-label">Attestations</div><div class="status-card-value" id="registryAttestationCount">—</div><small id="registryHeight">Block height unavailable</small></article>
+            <article class="status-card"><div class="status-card-label">Packages</div><div class="status-card-value" id="registryPackageCount">—</div><small>Distinct package targets</small></article>
+            <article class="status-card"><div class="status-card-label">Auditors</div><div class="status-card-value" id="registryAuditorCount">—</div><small>Registered identities</small></article>
+            <article class="status-card"><div class="status-card-label">Challenges</div><div class="status-card-value" id="registryChallengeCount">—</div><small>Recorded challenges</small></article>
+          </div>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">LIVE RECORDS</p><h2>On-chain certificates</h2></div></div><div class="table-wrap"><table><thead><tr><th>ID</th><th>Package</th><th>Analyzer</th><th>Grade</th><th>Findings C/H/M/L</th><th>Status</th><th>Verification</th><th>Action</th></tr></thead><tbody id="registryTableBody"><tr><td colspan="8" class="empty-state">Loading live attestations</td></tr></tbody></table></div></section>
+        </section>
+
+        <section class="view" id="view-wallet">
+          <div class="page-heading"><div><p class="eyebrow">IDENTITY</p><h1>Wallet &amp; Identity</h1></div></div>
+          <div class="wallet-layout">
+            <section class="panel wallet-card"><div class="wallet-symbol">GS</div><p class="eyebrow">ADENA WALLET</p><h2 id="walletStatusTitle">Not connected</h2><p id="walletStatusDetail">Connect Adena to use on-chain attestation actions.</p><button class="button primary full" id="walletConnectBtn">Connect Adena</button><button class="button secondary full" id="walletSwitchBtn" hidden>Switch to onyx-1</button></section>
+            <section class="panel"><div class="panel-header"><div><p class="eyebrow">CONNECTION DETAILS</p><h2>Account state</h2></div><span class="badge neutral" id="walletNetworkBadge">Unknown network</span></div><dl class="detail-list"><div><dt>Address</dt><dd id="walletAddress">Not available</dd></div><div><dt>Chain</dt><dd id="walletChain">Not available</dd></div><div><dt>RPC</dt><dd id="walletRpc">Not available</dd></div><div><dt>Coins</dt><dd id="walletCoins">Not available</dd></div></dl></section>
+          </div>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">ACTIVITY</p><h2>Relevant on-chain activity</h2></div></div><div id="walletActivity" class="empty-state large">No transaction activity recorded in this session.</div></section>
+        </section>
+
+        <section class="view" id="view-rules">
+          <div class="page-heading"><div><p class="eyebrow">ENGINE CONFIGURATION</p><h1>System &amp; Rules</h1></div><div class="heading-actions"><span class="badge neutral" id="ruleCountBadge">Loading rules</span></div></div>
+          <div class="system-grid">
+            <section class="panel"><div class="panel-header"><div><p class="eyebrow">SERVICE STATUS</p><h2>Runtime</h2></div></div><dl class="detail-list" id="systemStatusList"><div><dt>Analyzer</dt><dd>Loading</dd></div><div><dt>HTTP API</dt><dd>Checking</dd></div><div><dt>WASM</dt><dd>Checking</dd></div><div><dt>Registry RPC</dt><dd>Checking</dd></div></dl></section>
+            <section class="panel rule-catalog"><div class="panel-header"><div><p class="eyebrow">DETECTION CATALOGUE</p><h2>Security rules</h2></div></div><div id="rulesList" class="rules-list"><div class="empty-state">Loading rules</div></div></section>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="wasm_exec.js"></script>
+  <script src="adena.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

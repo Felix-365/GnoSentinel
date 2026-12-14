@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="204" height="40" viewBox="0 0 204 40" role="img" aria-labelledby="title description">
+  <title id="title">GnoSentinel</title>
+  <desc id="description">Security shield with a verification mark</desc>
+  <path d="M20 3.5 34 8.5v9.1c0 8.2-5.8 14.8-14 18.9C11.8 32.4 6 25.8 6 17.6V8.5Z" fill="#1b1c1e" stroke="#a98135" stroke-width="1.5"/>
+  <path d="m13.5 20.5 4.2 4.1 8.8-9.2" fill="none" stroke="#d6a84b" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+  <text x="50" y="18.5" fill="#f2f0e9" font-family="Cascadia Mono, SFMono-Regular, Consolas, Liberation Mono, monospace" font-size="14" font-weight="700">GnoSentinel</text>
+  <text x="50" y="31.5" fill="#9a9a92" font-family="Cascadia Mono, SFMono-Regular, Consolas, Liberation Mono, monospace" font-size="7.5" letter-spacing="0.9">SECURITY PLATFORM</text>
+</svg>
