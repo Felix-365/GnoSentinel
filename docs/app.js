@@ -595,13 +595,17 @@ func Render(path string) string {
       if (error?.name === "TypeError") return null;
       throw error;
     }
-    if (response.status === 404 || response.status === 405) return null;
     let data;
     try {
       data = await response.json();
     } catch (_) {
+      if (response.status === 404 || response.status === 405) return null;
       throw new Error("Analysis API returned invalid JSON.");
     }
+    if (response.status === 404 && data?.error) {
+      throw new Error(data.error);
+    }
+    if (response.status === 405) return null;
     if (!response.ok) {
       throw new Error(data?.error || `Analysis API returned HTTP ${response.status}`);
     }

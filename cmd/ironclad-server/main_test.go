@@ -168,6 +168,41 @@ func TestRemoteScanHandlerAllowsApprovedLoopback(t *testing.T) {
 	}
 }
 
+func TestRemoteScanHandlerReturnsNotFoundForUnavailablePackage(t *testing.T) {
+	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"result": map[string]any{
+				"response": map[string]any{
+					"ResponseBase": map[string]any{
+						"Error": map[string]string{"@type": "/vm.InvalidPackageError"},
+						"Data":  nil,
+					},
+				},
+			},
+		})
+	}))
+	defer rpc.Close()
+
+	handler := newHandler(
+		"https://rpc.onyx.testnets.gno.land:443",
+		"",
+		"",
+		rpcpolicy.LocalDevelopmentPolicy(),
+	)
+	body, _ := json.Marshal(map[string]string{
+		"rpc":     rpc.URL,
+		"pkgPath": "gno.land/r/demo/missing",
+		"chainId": "onyx-1",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/scan/remote", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "remote package not found") {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestRemoteScanHandlerRejectsLoopbackBeforeConnection(t *testing.T) {
 	var requests int
 	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -375,6 +410,47 @@ func TestCORSAllowsLocalAndConfiguredFrontendOrigins(t *testing.T) {
 		}
 		if !strings.Contains(rec.Header().Get("Vary"), "Origin") {
 			t.Fatalf("origin %q response missing Vary: Origin", origin)
+		}
+	}
+}
+
+func TestCORSAllowsExactRequestOriginWithoutAllowlist(t *testing.T) {
+	t.Setenv("GNOSENTINEL_ALLOWED_ORIGINS", "")
+	handler := withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "http://service.example/api/scan/remote", nil)
+	req.Header.Set("Origin", "https://service.example")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("same-origin status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://service.example" {
+		t.Fatalf("same-origin allow-origin=%q", got)
+	}
+}
+
+func TestCORSRejectsMismatchedRequestOrigin(t *testing.T) {
+	t.Setenv("GNOSENTINEL_ALLOWED_ORIGINS", "")
+	handler := withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	for _, origin := range []string{
+		"https://service.example",
+		"http://service.example:8443",
+		"https://attacker.example",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://service.example/api/health", nil)
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("origin %q status=%d, want forbidden", origin, rec.Code)
 		}
 	}
 }

@@ -153,6 +153,14 @@ func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy
 		defer cancel()
 		files, err := analyzer.FetchRemotePackageWithPolicy(ctx, req.RPC, req.PkgPath, policy)
 		if err != nil {
+			if errors.Is(err, analyzer.ErrRemotePackageNotFound) {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": analyzer.ErrRemotePackageNotFound.Error()})
+				return
+			}
+			if errors.Is(err, analyzer.ErrRPCQueryFailed) {
+				writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+				return
+			}
 			if errors.Is(err, analyzer.ErrRemotePackageFileLimit) {
 				writeJSON(w, http.StatusBadGateway, map[string]any{"error": "remote package exceeds maximum file count"})
 				return
@@ -275,7 +283,7 @@ func withCORS(next http.Handler) http.Handler {
 		origin := r.Header.Get("Origin")
 		if origin != "" {
 			w.Header().Add("Vary", "Origin")
-			if !isAllowedOrigin(origin) {
+			if !isAllowedOrigin(r, origin) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "origin is not allowed"})
 				return
 			}
@@ -392,7 +400,7 @@ func validChainID(value string) bool {
 	return true
 }
 
-func isAllowedOrigin(origin string) bool {
+func isAllowedOrigin(r *http.Request, origin string) bool {
 	if origin == "https://mevlanayalcin.github.io" {
 		return true
 	}
@@ -410,14 +418,58 @@ func isAllowedOrigin(origin string) bool {
 	}
 	host := strings.ToLower(parsed.Hostname())
 	if host != "localhost" && host != "127.0.0.1" && host != "::1" {
-		return false
+		return isSameRequestOrigin(r, parsed)
 	}
 	port := parsed.Port()
-	if port == "" {
-		return true
+	if port != "" {
+		value, err := strconv.Atoi(port)
+		if err != nil || value <= 0 || value > 65535 {
+			return false
+		}
 	}
-	value, err := strconv.Atoi(port)
-	return err == nil && value > 0 && value <= 65535
+	return true
+}
+
+func isSameRequestOrigin(r *http.Request, origin *url.URL) bool {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	} else {
+		forwardedProto := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]))
+		switch forwardedProto {
+		case "http", "https":
+			scheme = forwardedProto
+		default:
+			if strings.EqualFold(r.URL.Scheme, "https") {
+				scheme = "https"
+			}
+		}
+	}
+
+	host := r.Host
+	if host == "" {
+		host = r.URL.Host
+	}
+	requestURL, err := url.Parse("//" + host)
+	if err != nil || requestURL.Hostname() == "" || requestURL.User != nil || requestURL.Path != "" {
+		return false
+	}
+	return normalizedOrigin(origin) == normalizedOrigin(&url.URL{Scheme: scheme, Host: requestURL.Host})
+}
+
+func normalizedOrigin(origin *url.URL) string {
+	scheme := strings.ToLower(origin.Scheme)
+	host := strings.TrimSuffix(strings.ToLower(origin.Hostname()), ".")
+	port := origin.Port()
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		port = ""
+	}
+	if port != "" {
+		host = net.JoinHostPort(host, port)
+	} else if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return scheme + "://" + host
 }
 
 func validConfiguredOrigin(origin string) bool {

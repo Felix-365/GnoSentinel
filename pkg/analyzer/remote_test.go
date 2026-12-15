@@ -139,3 +139,57 @@ func TestFetchRemotePackageWithinLimits(t *testing.T) {
 		t.Fatalf("scan of in-limit package returned files=%d grade=%s", report.FilesScanned, report.Grade)
 	}
 }
+
+func TestFetchRemotePackageClassifiesRPCResponses(t *testing.T) {
+	tests := []struct {
+		name        string
+		response    string
+		wantErr     error
+		wantMessage string
+	}{
+		{
+			name:        "missing package",
+			response:    `{"result":{"response":{"ResponseBase":{"Error":{"@type":"/vm.InvalidPackageError"},"Data":null,"Log":"package is not available"}}}}`,
+			wantErr:     ErrRemotePackageNotFound,
+			wantMessage: "remote package not found",
+		},
+		{
+			name:        "RPC application error",
+			response:    `{"result":{"response":{"ResponseBase":{"Error":{"@type":"/vm.PermissionDeniedError"},"Data":null}}}}`,
+			wantErr:     ErrRPCQueryFailed,
+			wantMessage: "/vm.PermissionDeniedError",
+		},
+		{
+			name:     "unexpected response shape",
+			response: `{"result":{"response":{}}}`,
+			wantErr:  rpcpolicy.ErrRPCResponseInvalid,
+		},
+		{
+			name:     "invalid base64 data",
+			response: `{"result":{"response":{"ResponseBase":{"Error":null,"Data":"%%%"} }}}`,
+			wantErr:  rpcpolicy.ErrRPCResponseInvalid,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(test.response))
+			}))
+			defer server.Close()
+
+			_, err := FetchRemotePackageWithPolicy(
+				context.Background(),
+				server.URL,
+				remoteTestPackagePath,
+				rpcpolicy.LocalDevelopmentPolicy(),
+			)
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("error=%v, want %v", err, test.wantErr)
+			}
+			if test.wantMessage != "" && !strings.Contains(err.Error(), test.wantMessage) {
+				t.Fatalf("error=%q does not contain %q", err, test.wantMessage)
+			}
+		})
+	}
+}

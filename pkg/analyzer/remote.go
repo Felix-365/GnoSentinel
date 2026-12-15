@@ -24,15 +24,18 @@ const (
 var (
 	ErrRemotePackageFileLimit   = errors.New("remote package exceeds maximum file count")
 	ErrRemotePackageSourceLimit = errors.New("remote package exceeds aggregate source size limit")
+	ErrRemotePackageNotFound    = errors.New("remote package not found")
+	ErrRPCQueryFailed           = errors.New("RPC returned an application error")
 )
 
 type abciResp struct {
-	Result struct {
-		Response struct {
-			ResponseBase struct {
-				Error any    `json:"Error"`
-				Data  string `json:"Data"`
-				Log   string `json:"Log"`
+	Error  json.RawMessage `json:"error"`
+	Result *struct {
+		Response *struct {
+			ResponseBase *struct {
+				Error json.RawMessage `json:"Error"`
+				Data  json.RawMessage `json:"Data"`
+				Log   string          `json:"Log"`
 			} `json:"ResponseBase"`
 		} `json:"response"`
 	} `json:"result"`
@@ -61,18 +64,82 @@ func abciQuery(ctx context.Context, rpcClient *rpcpolicy.Client, path, data stri
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return "", rpcpolicy.ErrRPCResponseInvalid
 	}
-	rb := env.Result.Response.ResponseBase
-	if rb.Error != nil {
+	if hasJSONValue(env.Error) {
+		return "", fmt.Errorf("%w: %s", ErrRPCQueryFailed, rpcErrorDescription(env.Error))
+	}
+	if env.Result == nil || env.Result.Response == nil || env.Result.Response.ResponseBase == nil {
 		return "", rpcpolicy.ErrRPCResponseInvalid
 	}
-	if rb.Data == "" {
+	rb := env.Result.Response.ResponseBase
+	if hasJSONValue(rb.Error) {
+		if isMissingPackageError(rb.Error) {
+			return "", ErrRemotePackageNotFound
+		}
+		return "", fmt.Errorf("%w: %s", ErrRPCQueryFailed, rpcErrorDescription(rb.Error))
+	}
+	if !hasJSONValue(rb.Data) {
+		return "", rpcpolicy.ErrRPCResponseInvalid
+	}
+	var encoded string
+	if err := json.Unmarshal(rb.Data, &encoded); err != nil {
+		return "", rpcpolicy.ErrRPCResponseInvalid
+	}
+	if encoded == "" {
 		return "", nil
 	}
-	dec, err := base64.StdEncoding.DecodeString(rb.Data)
+	dec, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return "", rpcpolicy.ErrRPCResponseInvalid
 	}
 	return string(dec), nil
+}
+
+func hasJSONValue(value json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(value))
+	return trimmed != "" && trimmed != "null"
+}
+
+func isMissingPackageError(value json.RawMessage) bool {
+	var detail struct {
+		Type string `json:"@type"`
+	}
+	if err := json.Unmarshal(value, &detail); err == nil && strings.HasSuffix(detail.Type, "InvalidPackageError") {
+		return true
+	}
+	var message string
+	return json.Unmarshal(value, &message) == nil && strings.Contains(message, "InvalidPackageError")
+}
+
+func rpcErrorDescription(value json.RawMessage) string {
+	var detail struct {
+		Type    string `json:"@type"`
+		Message string `json:"message"`
+		Msg     string `json:"msg"`
+	}
+	if err := json.Unmarshal(value, &detail); err == nil {
+		switch {
+		case detail.Type != "":
+			return boundedRPCErrorDescription(detail.Type)
+		case detail.Message != "":
+			return boundedRPCErrorDescription(detail.Message)
+		case detail.Msg != "":
+			return boundedRPCErrorDescription(detail.Msg)
+		}
+	}
+	var message string
+	if json.Unmarshal(value, &message) == nil && strings.TrimSpace(message) != "" {
+		return boundedRPCErrorDescription(message)
+	}
+	return "unspecified application error"
+}
+
+func boundedRPCErrorDescription(value string) string {
+	value = strings.Join(strings.Fields(value), " ")
+	runes := []rune(value)
+	if len(runes) > 160 {
+		value = string(runes[:160])
+	}
+	return value
 }
 
 // FetchRemotePackage retrieves all non-test .gno files for a live deployed
@@ -93,6 +160,9 @@ func FetchRemotePackageWithPolicy(ctx context.Context, rpcURL, pkgPath string, p
 	pkgPath = strings.Trim(pkgPath, "/")
 	listing, err := abciQuery(ctx, rpcClient, "vm/qfile", pkgPath)
 	if err != nil {
+		if errors.Is(err, ErrRemotePackageNotFound) {
+			return nil, fmt.Errorf("%w: %s", ErrRemotePackageNotFound, pkgPath)
+		}
 		return nil, fmt.Errorf("list package %s: %w", pkgPath, err)
 	}
 
@@ -106,6 +176,9 @@ func FetchRemotePackageWithPolicy(ctx context.Context, rpcURL, pkgPath string, p
 	for _, name := range names {
 		src, err := abciQuery(ctx, rpcClient, "vm/qfile", pkgPath+"/"+name)
 		if err != nil {
+			if errors.Is(err, ErrRemotePackageNotFound) {
+				return nil, fmt.Errorf("%w: %s/%s", ErrRemotePackageNotFound, pkgPath, name)
+			}
 			return nil, fmt.Errorf("fetch %s/%s: %w", pkgPath, name, err)
 		}
 		if len(src) > MaxRemotePackageSourceBytes-totalSourceBytes {

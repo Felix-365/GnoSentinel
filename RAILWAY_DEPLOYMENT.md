@@ -16,7 +16,7 @@ These are manual Railway dashboard steps; this guide does not deploy or configur
 
 - `PORT` is assigned by Railway. The server binds to `0.0.0.0:$PORT` when it is present. The Docker image supplies `8080` as a local/default fallback; do not set a fixed port in Railway.
 - The Docker command keeps the existing RPC at `https://rpc.onyx.testnets.gno.land:443` and chain ID `onyx-1`, and uses the existing registry realm `gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad`. These are existing network and compatibility values, not new deployments.
-- `GNOSENTINEL_ALLOWED_ORIGINS` is optional and only needed if a separate origin must call the API. The single-service setup is same-origin and does not require it.
+- Same-origin requests are accepted automatically. `GNOSENTINEL_ALLOWED_ORIGINS` is optional and only needed if a separate origin must call the API.
 - The server has no application database. Do not provision PostgreSQL or other storage for this deployment.
 
 The RPC can also be selected with the server's `-rpc` flag when deliberately changing the launch command. No RPC credential is required for the existing public Onyx endpoint. Do not change the chain, RPC, realm, or contract compatibility values without a separate review.
