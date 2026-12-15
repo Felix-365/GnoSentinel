@@ -127,6 +127,7 @@ func Render(path string) string {
 
 	sarifBytes, err := ToSARIF(rep)
 	if err != nil ||
+		!strings.Contains(string(sarifBytes), `"name": "GnoSentinel"`) ||
 		!strings.Contains(string(sarifBytes), "https://github.com/gnolang/gno/pull/5068") ||
 		!strings.Contains(string(sarifBytes), `"confidence": "HIGH"`) ||
 		!strings.Contains(string(sarifBytes), `"evidence": "STRUCTURAL"`) {

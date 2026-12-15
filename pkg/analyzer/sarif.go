@@ -6,14 +6,14 @@ import (
 	"strings"
 )
 
-// ToSARIF serializes an Ironclad Report into deterministic SARIF v2.1.0.
+// ToSARIF serializes a GnoSentinel report into deterministic SARIF v2.1.0.
 func ToSARIF(rep Report) ([]byte, error) {
 	sorted := SortedRuleMetas()
 	rules := make([]map[string]any, 0, len(sorted))
 	for _, m := range sorted {
 		helpURI := m.HelpURL
 		if helpURI == "" {
-			helpURI = "https://github.com/mevlanayalcin/ironclad"
+			helpURI = "https://github.com/Felix-365/GnoSentinel"
 		}
 		rules = append(rules, map[string]any{
 			"id":               m.ID,
@@ -63,9 +63,9 @@ func ToSARIF(rep Report) ([]byte, error) {
 		"runs": []map[string]any{{
 			"tool": map[string]any{
 				"driver": map[string]any{
-					"name":           "Ironclad",
+					"name":           "GnoSentinel",
 					"version":        rep.AnalyzerVersion,
-					"informationUri": "https://github.com/mevlanayalcin/ironclad",
+					"informationUri": "https://github.com/Felix-365/GnoSentinel",
 					"rules":          rules,
 				},
 			},
@@ -77,7 +77,7 @@ func ToSARIF(rep Report) ([]byte, error) {
 
 func ToMarkdown(rep Report) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("# Ironclad Security Report: `%s`\n\n", rep.Target))
+	b.WriteString(fmt.Sprintf("# GnoSentinel Security Report: `%s`\n\n", rep.Target))
 	b.WriteString(fmt.Sprintf("- **Grade:** `%s` (**%d / 100**)\n", rep.Grade, rep.Score))
 	b.WriteString(fmt.Sprintf("- **Analyzer:** `%s` (`%d` files scanned)\n", rep.AnalyzerVersion, rep.FilesScanned))
 	b.WriteString(fmt.Sprintf("- **Source SHA-256:** `%s`\n", rep.SourceHash))

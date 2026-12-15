@@ -13,7 +13,7 @@ import (
 func VerifyRemote(
 	ctx context.Context,
 	rpcURL string,
-	ironcladRealm string,
+	registryRealm string,
 	pkgPath string,
 	chainID string,
 	policy *rpcpolicy.Policy,
@@ -22,7 +22,7 @@ func VerifyRemote(
 		policy = rpcpolicy.DefaultPolicy()
 	}
 
-	recordJSON, err := analyzer.FetchRemoteAttestationWithPolicy(ctx, rpcURL, ironcladRealm, pkgPath, policy)
+	recordJSON, err := analyzer.FetchRemoteAttestationWithPolicy(ctx, rpcURL, registryRealm, pkgPath, policy)
 	if err != nil {
 		return VerifyV1(VerifyInput{
 			ChainID:         chainID,

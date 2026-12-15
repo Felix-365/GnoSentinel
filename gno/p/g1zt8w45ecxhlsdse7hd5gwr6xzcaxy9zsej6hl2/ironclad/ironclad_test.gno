@@ -53,6 +53,6 @@ func TestCanonicalAttestationDigest(t *testing.T) {
 	uassert.False(t, VerifyAttestationDigest(
 		d, "onyx-1", "gno.land/r/demo/vault", srcHash, repHash, "ironclad-1.0.0", 1, 0, 1, 2, 0,
 	))
-	t.Log("IRONCLAD_GNO_DIGEST=" + d)
+	t.Log("GNOSENTINEL_GNO_DIGEST=" + d)
 	uassert.True(t, len(Taxonomy()) >= 14)
 }

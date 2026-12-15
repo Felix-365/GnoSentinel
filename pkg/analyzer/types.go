@@ -283,7 +283,7 @@ var RuleCatalog = map[string]RuleMeta{
 		ThreatClass: "Analysis-Integrity",
 		Severity:    SeverityHigh,
 		Reference:   "ironclad/parser",
-		HelpURL:     "https://github.com/mevlanayalcin/ironclad",
+		HelpURL:     "https://github.com/Felix-365/GnoSentinel",
 		Remediation: "Fix syntax errors so the file can be fully parsed and audited.",
 		Confidence:  "HIGH",
 		Evidence:    "STRUCTURAL",

@@ -27,12 +27,21 @@ func TestMCPHandshakeNotificationAndTools(t *testing.T) {
 
 	var out bytes.Buffer
 	serveMCP(context.Background(), strings.NewReader(input), &out, mcpConfig{
-		RPC: "http://127.0.0.1:1", Realm: "gno.land/r/test/ironclad", ChainID: "onyx-1",
+		RPC: "http://127.0.0.1:1", Realm: "gno.land/r/test/gnosentinel", ChainID: "onyx-1",
 	})
 
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != 4 {
 		t.Fatalf("expected 4 responses (notification skipped), got %d:\n%s", len(lines), out.String())
+	}
+
+	var r1 map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &r1); err != nil {
+		t.Fatalf("unmarshal initialize: %v", err)
+	}
+	serverInfo := r1["result"].(map[string]any)["serverInfo"].(map[string]any)
+	if serverInfo["name"] != "gnosentinel-mcp" {
+		t.Fatalf("expected branded MCP server name, got %v", serverInfo["name"])
 	}
 
 	var r2 map[string]any
@@ -124,7 +133,7 @@ func TestMCPVerifyAttestationMatchAndTamper(t *testing.T) {
 
 	cfg := mcpConfig{
 		RPC:       srv.URL,
-		Realm:     "gno.land/r/test/ironclad",
+		Realm:     "gno.land/r/test/gnosentinel",
 		ChainID:   "onyx-1",
 		RPCPolicy: rpcpolicy.LocalDevelopmentPolicy(),
 	}
@@ -152,7 +161,7 @@ func TestMCPRejectsLoopbackBeforeConnection(t *testing.T) {
 
 	cfg := mcpConfig{
 		RPC:       "https://rpc.onyx.testnets.gno.land:443",
-		Realm:     "gno.land/r/test/ironclad",
+		Realm:     "gno.land/r/test/gnosentinel",
 		ChainID:   "onyx-1",
 		RPCPolicy: rpcpolicy.DefaultPolicy(),
 	}
@@ -184,7 +193,7 @@ func TestMCPVerifyAttestationRejectsLoopbackBeforeConnection(t *testing.T) {
 
 	cfg := mcpConfig{
 		RPC:       "https://rpc.onyx.testnets.gno.land:443",
-		Realm:     "gno.land/r/test/ironclad",
+		Realm:     "gno.land/r/test/gnosentinel",
 		ChainID:   "onyx-1",
 		RPCPolicy: rpcpolicy.DefaultPolicy(),
 	}

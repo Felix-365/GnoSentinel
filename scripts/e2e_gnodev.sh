@@ -4,7 +4,7 @@ set -euo pipefail
 GNOROOT="${GNOROOT:-/home/ubuntu/gnome-tavern/gno}"
 BIN="${GNO_BIN_DIR:-/home/ubuntu/gnome-tavern/bin}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ADDR="${IRONCLAD_ADDR:-$(cat /home/ubuntu/gnome-tavern/keys/address.txt)}"
+ADDR="${GNOSENTINEL_ADDR:-${IRONCLAD_ADDR:-$(cat /home/ubuntu/gnome-tavern/keys/address.txt)}}"
 KEYHOME="/home/ubuntu/gnome-tavern/keys/gnokey_home"
 PW="$(cat /home/ubuntu/gnome-tavern/keys/.pw)"
 
@@ -41,7 +41,7 @@ GNOROOT="$GNOROOT" "$BIN/gnodev" local \
   -web-listener "127.0.0.1:${WEB_PORT}" \
   -add-account "${ADDR}=1000000000ugnot" \
   -no-watch -no-replay -empty-blocks \
-  > /tmp/ironclad-gnodev.log 2>&1 &
+  > /tmp/gnosentinel-gnodev.log 2>&1 &
 GNODEV_PID=$!
 
 for _ in $(seq 1 90); do
@@ -67,7 +67,7 @@ printf "%s\n" "$PW" | "$BIN/gnokey" maketx addpkg deployer \
 wait_next_block
 
 echo "[3/5] Scanning deployed r/ironclad remotely via vm/qfile & publishing on-chain attestation..."
-SCAN_JSON=$("$ROOT/bin/ironclad" scan --remote "$RPC_URL" --allow-loopback-rpc --format json "$R_PATH")
+SCAN_JSON=$("$ROOT/bin/gnosentinel" scan --remote "$RPC_URL" --allow-loopback-rpc --format json "$R_PATH")
 SRC_HASH=$(echo "$SCAN_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['grade']=='A+' and d['score']==100, d; print(d['sourceHash'])")
 REP_HASH=$(echo "$SCAN_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['reportDigest'])")
 VER=$(echo "$SCAN_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['analyzerVersion'])")
@@ -77,7 +77,7 @@ printf "%s\n" "$PW" | "$BIN/gnokey" maketx call deployer \
   -remote "$RPC_URL" -chainid "$CHAIN_ID" -broadcast \
   -gas-fee 1000000ugnot -gas-wanted 20000000 \
   -pkgpath "$R_PATH" -func RegisterAuditor \
-  -args "IroncladBot" -args "Automated Gno Threat-Class Analyzer" -args "https://github.com/mevlanayalcin/ironclad"
+  -args "GnoSentinelBot" -args "Automated Gno Threat-Class Analyzer" -args "https://github.com/Felix-365/GnoSentinel"
 wait_next_block
 
 printf "%s\n" "$PW" | "$BIN/gnokey" maketx call deployer \
@@ -87,11 +87,11 @@ printf "%s\n" "$PW" | "$BIN/gnokey" maketx call deployer \
   -pkgpath "$R_PATH" -func PublishAttestation \
   -args "$R_PATH" -args "$SRC_HASH" -args "$REP_HASH" -args "$VER" \
   -args "0" -args "0" -args "0" -args "0" -args "0" \
-  -args "" -args "Zero findings across all 15 Gno security & lint rules." -args "https://github.com/mevlanayalcin/ironclad"
+  -args "" -args "Zero findings across all 15 Gno security & lint rules." -args "https://github.com/Felix-365/GnoSentinel"
 wait_next_block
 
-echo "[4/5] Starting ironclad-server & verifying live remote scan + on-chain attestation join..."
-"$ROOT/bin/ironclad-server" --listen "127.0.0.1:${SRV_PORT}" --rpc "$RPC_URL" --allow-loopback-rpc --realm "$R_PATH" --web "$ROOT/web" > /tmp/ironclad-srv.log 2>&1 &
+echo "[4/5] Starting gnosentinel-server & verifying live remote scan + on-chain attestation join..."
+"$ROOT/bin/gnosentinel-server" --listen "127.0.0.1:${SRV_PORT}" --rpc "$RPC_URL" --allow-loopback-rpc --realm "$R_PATH" --web "$ROOT/web" > /tmp/gnosentinel-srv.log 2>&1 &
 SRV_PID=$!
 for _ in $(seq 1 20); do
   if curl -sS "http://127.0.0.1:${SRV_PORT}/api/health" >/dev/null 2>&1; then break; fi
@@ -112,5 +112,5 @@ print('VERIFIED LIVE REMOTE SCAN + ON-CHAIN ATTESTATION DIGEST MATCH:', att['dig
 "
 
 echo "[5/5] Verifying SARIF v2.1.0 output..."
-"$ROOT/bin/ironclad" scan --remote "$RPC_URL" --allow-loopback-rpc --format sarif "$R_PATH" | python3 -c "import sys,json; s=json.load(sys.stdin); assert s['version']=='2.1.0' and len(s['runs'][0]['tool']['driver']['rules'])>=15"
-echo "=== IRONCLAD E2E GNODEV 100% GREEN ==="
+"$ROOT/bin/gnosentinel" scan --remote "$RPC_URL" --allow-loopback-rpc --format sarif "$R_PATH" | python3 -c "import sys,json; s=json.load(sys.stdin); assert s['version']=='2.1.0' and len(s['runs'][0]['tool']['driver']['rules'])>=15"
+echo "=== GNOSENTINEL E2E GNODEV 100% GREEN ==="

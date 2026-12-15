@@ -146,13 +146,13 @@ func remoteSourceFileNames(listing string) ([]string, error) {
 	return names, nil
 }
 
-// FetchRemoteAttestation queries a deployed Ironclad realm for an existing
+// FetchRemoteAttestation queries a deployed V1 registry realm for an existing
 // on-chain attestation covering pkgPath.
-func FetchRemoteAttestation(ctx context.Context, rpcURL, ironcladRealm, pkgPath string) (string, error) {
-	return FetchRemoteAttestationWithPolicy(ctx, rpcURL, ironcladRealm, pkgPath, rpcpolicy.DefaultPolicy())
+func FetchRemoteAttestation(ctx context.Context, rpcURL, registryRealm, pkgPath string) (string, error) {
+	return FetchRemoteAttestationWithPolicy(ctx, rpcURL, registryRealm, pkgPath, rpcpolicy.DefaultPolicy())
 }
 
-func FetchRemoteAttestationWithPolicy(ctx context.Context, rpcURL, ironcladRealm, pkgPath string, policy *rpcpolicy.Policy) (string, error) {
+func FetchRemoteAttestationWithPolicy(ctx context.Context, rpcURL, registryRealm, pkgPath string, policy *rpcpolicy.Policy) (string, error) {
 	if policy == nil {
 		policy = rpcpolicy.DefaultPolicy()
 	}
@@ -160,5 +160,5 @@ func FetchRemoteAttestationWithPolicy(ctx context.Context, rpcURL, ironcladRealm
 	if err != nil {
 		return "", fmt.Errorf("configure RPC client: %w", err)
 	}
-	return abciQuery(ctx, rpcClient, "vm/qrender", strings.Trim(ironcladRealm, "/")+":json/pkg/"+strings.Trim(pkgPath, "/"))
+	return abciQuery(ctx, rpcClient, "vm/qrender", strings.Trim(registryRealm, "/")+":json/pkg/"+strings.Trim(pkgPath, "/"))
 }

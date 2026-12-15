@@ -44,7 +44,7 @@ type mcpConfig struct {
 func runMCP(args []string) {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	rpcURL := fs.String("remote", "https://rpc.onyx.testnets.gno.land:443", "Default Gno RPC URL for remote vm/qfile and attestation queries")
-	realm := fs.String("realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad", "Default Ironclad attestation registry realm path")
+	realm := fs.String("realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad", "Default GnoSentinel V1 registry realm path (legacy realm identifier)")
 	chainID := fs.String("chain-id", "onyx-1", "Default Gno chain ID for attestation digest calculation")
 	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	_ = fs.Parse(args)
@@ -100,7 +100,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 				"protocolVersion": "2024-11-05",
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 				"serverInfo": map[string]any{
-					"name":    "ironclad-mcp",
+					"name":    "gnosentinel-mcp",
 					"version": analyzer.AnalyzerVersion,
 				},
 			},
@@ -115,7 +115,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 				"tools": []map[string]any{
 					{
 						"name":        "ironclad_scan_source",
-						"description": "Run Ironclad 17-rule Gno AST static security analyzer (+ PARSE-ERR) on raw .gno source code and compute canonical SHA-256 report and attestation digests.",
+						"description": "Run the GnoSentinel 17-rule Gno AST security analyzer (+ PARSE-ERR) on raw .gno source code and compute canonical SHA-256 report and attestation digests.",
 						"inputSchema": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
@@ -129,7 +129,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 					},
 					{
 						"name":        "ironclad_scan_remote",
-						"description": "Fetch live .gno source files from a deployed Gno.land package/realm via ABCI vm/qfile and run full deterministic Ironclad AST security analysis.",
+						"description": "Fetch live .gno source files from a deployed Gno.land package/realm via ABCI vm/qfile and run deterministic GnoSentinel AST security analysis.",
 						"inputSchema": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
@@ -142,13 +142,13 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 					},
 					{
 						"name":        "ironclad_verify_attestation",
-						"description": "Verify a V1 Ironclad registry record by checking structure, digest integrity, registry target/status, and source reproduction when available. Returns distinct verified, partial, mismatch, invalid, and unavailable outcomes.",
+						"description": "Verify a V1 registry record by checking structure, digest integrity, registry target/status, and source reproduction when available. Returns distinct verified, partial, mismatch, invalid, and unavailable outcomes.",
 						"inputSchema": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
 								"pkgPath":       map[string]any{"type": "string", "description": "Live Gno package/realm path to verify"},
 								"rpcUrl":        map[string]any{"type": "string", "description": "Optional Gno RPC URL override"},
-								"ironcladRealm": map[string]any{"type": "string", "description": "Optional Ironclad registry realm override"},
+								"ironcladRealm": map[string]any{"type": "string", "description": "Legacy-compatible JSON field for an optional registry realm override"},
 								"chainId":       map[string]any{"type": "string", "description": "Optional chain ID override (default: onyx-1)"},
 							},
 							"required": []string{"pkgPath"},
@@ -156,7 +156,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 					},
 					{
 						"name":        "ironclad_list_rules",
-						"description": "List all 17 Gno Threat-Class Taxonomy AST security & lint rules (+ PARSE-ERR) enforced by Ironclad.",
+						"description": "List all 17 Gno Threat-Class Taxonomy AST security and lint rules (+ PARSE-ERR) enforced by GnoSentinel.",
 						"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 					},
 				},
@@ -257,14 +257,14 @@ func executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage, c
 		var a struct {
 			PkgPath       string `json:"pkgPath"`
 			RPCURL        string `json:"rpcUrl"`
-			IroncladRealm string `json:"ironcladRealm"`
+			RegistryRealm string `json:"ironcladRealm"`
 			ChainID       string `json:"chainId"`
 		}
 		if err := json.Unmarshal(rawArgs, &a); err != nil || strings.TrimSpace(a.PkgPath) == "" {
 			return map[string]any{"error": "pkgPath is required"}, true
 		}
 		rpc := firstNonEmpty(a.RPCURL, cfg.RPC)
-		realm := firstNonEmpty(a.IroncladRealm, cfg.Realm)
+		realm := firstNonEmpty(a.RegistryRealm, cfg.Realm)
 		chainID := firstNonEmpty(a.ChainID, cfg.ChainID)
 
 		result, err := attestation.VerifyRemote(ctx, rpc, realm, a.PkgPath, chainID, policy)

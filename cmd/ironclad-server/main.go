@@ -1,4 +1,4 @@
-// Command ironclad-server serves the live Ironclad Web Security Scanner API
+// Command gnosentinel-server serves the live GnoSentinel Web Security Scanner API
 // and static UI with strict RPC host allowlisting (SSRF-hardened).
 package main
 
@@ -9,6 +9,7 @@ import (
 	"flag"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -29,9 +30,9 @@ const (
 )
 
 func main() {
-	listen := flag.String("listen", "127.0.0.1:8502", "HTTP listen address")
+	listen := flag.String("listen", defaultListenAddress(), "HTTP listen address")
 	defaultRPC := flag.String("rpc", "https://rpc.onyx.testnets.gno.land:443", "Default Gno RPC URL")
-	attestRealm := flag.String("realm", "", "Deployed Ironclad attestation realm path")
+	attestRealm := flag.String("realm", "", "Deployed GnoSentinel V1 attestation realm path (legacy realm identifier)")
 	webDir := flag.String("web", "web", "Static web directory")
 	allowLoopback := flag.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	flag.Parse()
@@ -53,8 +54,15 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-	log.Printf("ironclad-server listening on http://%s", *listen)
+	log.Printf("gnosentinel-server listening on http://%s", *listen)
 	log.Fatal(srv.ListenAndServe())
+}
+
+func defaultListenAddress() string {
+	if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+		return net.JoinHostPort("0.0.0.0", port)
+	}
+	return "127.0.0.1:8502"
 }
 
 func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy) http.Handler {

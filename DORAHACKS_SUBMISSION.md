@@ -4,8 +4,8 @@
 
 **GnoSentinel** is a Gno.land security analysis platform with a deterministic Go AST analyzer, a browser WASM frontend, CLI and MCP interfaces, SARIF export, and a V1 on-chain attestation verifier.
 
-- **Repository:** https://github.com/mevlanayalcin/ironclad
-- **Existing hosted UI URL:** https://mevlanayalcin.github.io/ironclad/
+- **Repository:** https://github.com/Felix-365/GnoSentinel
+- **Existing hosted UI URL (legacy Pages address):** https://mevlanayalcin.github.io/ironclad/
 - **Configured network:** Gno Onyx-1
 - **Registry realm path:** `gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad`
 

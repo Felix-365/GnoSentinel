@@ -38,10 +38,10 @@ func TestRegressionAllFable52Findings(cur realm, t *testing.T) {
 
 	// P1: Unique auditor handles
 	testing.SetRealm(testing.NewUserRealm(auditor1))
-	RegisterAuditor(cross(cur), "Ironclad | Core", "Automated auditor", "https://ironclad.example")
+	RegisterAuditor(cross(cur), "GnoSentinel | Core", "Automated auditor", "https://gnosentinel.example")
 	testing.SetRealm(testing.NewUserRealm(auditor2))
 	uassert.AbortsWithMessage(t, cur, "ironclad: auditor handle already taken", func() {
-		RegisterAuditor(cross(cur), "ironclad | core", "Impersonator", "")
+		RegisterAuditor(cross(cur), "gnosentinel | core", "Impersonator", "")
 	})
 	RegisterAuditor(cross(cur), "SecondAuditor", "Independent reviewer", "")
 

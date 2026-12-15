@@ -3,7 +3,7 @@ set -euo pipefail
 
 BIN="${GNO_BIN_DIR:-/home/ubuntu/gnome-tavern/bin}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ADDR="${IRONCLAD_ADDR:-$(cat /home/ubuntu/gnome-tavern/keys/address.txt)}"
+ADDR="${GNOSENTINEL_ADDR:-${IRONCLAD_ADDR:-$(cat /home/ubuntu/gnome-tavern/keys/address.txt)}}"
 KEYHOME="/home/ubuntu/gnome-tavern/keys/gnokey_home"
 PW="$(cat /home/ubuntu/gnome-tavern/keys/.pw)"
 RPC="https://rpc.onyx.testnets.gno.land:443"
@@ -23,14 +23,14 @@ printf "%s\n" "$PW" | "$BIN/gnokey" maketx call deployer \
   -pkgpath "$R_PATH" -func RegisterAuditor \
   -args "IroncladCore" \
   -args "Automated Gno AST security analyzer enforcing Nov 2026 gno-security.md Threat Classes & PR #5068 rules" \
-  -args "https://github.com/mevlanayalcin/ironclad"
+  -args "https://github.com/Felix-365/GnoSentinel"
 sleep 5
 
 attest_remote() {
   local pkg="$1"
   echo "--- Scanning & Attesting ${pkg} ---"
   local j
-  j=$("$ROOT/bin/ironclad" scan --remote "$RPC" --format json "$pkg")
+  j=$("$ROOT/bin/gnosentinel" scan --remote "$RPC" --format json "$pkg")
   eval "$(echo "$j" | python3 -c "
 import sys, json, shlex
 d = json.load(sys.stdin)
@@ -43,7 +43,7 @@ print('CM=' + str(d['counts']['medium']))
 print('CL=' + str(d['counts']['low']))
 print('CI=' + str(d['counts']['info']))
 print('RULES=' + shlex.quote(','.join(d.get('rulesTriggered') or [])))
-print('SUMMARY=' + shlex.quote(f\"Automated Ironclad AST audit on onyx-1: Grade {d['grade']} ({d['score']}/100) — C:{d['counts']['critical']} H:{d['counts']['high']} M:{d['counts']['medium']} L:{d['counts']['low']}.\"))
+print('SUMMARY=' + shlex.quote(f\"Automated GnoSentinel AST analysis on onyx-1: Grade {d['grade']} ({d['score']}/100) — C:{d['counts']['critical']} H:{d['counts']['high']} M:{d['counts']['medium']} L:{d['counts']['low']}.\"))
 ")"
   printf "%s\n" "$PW" | "$BIN/gnokey" maketx call deployer \
     -home "$KEYHOME" -insecure-password-stdin \
@@ -52,7 +52,7 @@ print('SUMMARY=' + shlex.quote(f\"Automated Ironclad AST audit on onyx-1: Grade 
     -pkgpath "$R_PATH" -func PublishAttestation \
     -args "$pkg" -args "$SH" -args "$RH" -args "$VER" \
     -args "$CC" -args "$CH" -args "$CM" -args "$CL" -args "$CI" \
-    -args "$RULES" -args "$SUMMARY" -args "https://github.com/mevlanayalcin/ironclad"
+    -args "$RULES" -args "$SUMMARY" -args "https://github.com/Felix-365/GnoSentinel"
   sleep 5
 }
 
@@ -67,5 +67,5 @@ attest_remote "gno.land/r/sys/users"
 
 echo "=== 3. Query live on-chain summary ==="
 "$BIN/gnokey" query "vm/qrender" -data "${R_PATH}:json/summary" -remote "$RPC"
-echo "=== IRONCLAD SEEDED & LIVE ON ONYX-1 ==="
+echo "=== GNOSENTINEL SEEDED & LIVE ON ONYX-1 ==="
 echo "gnoweb: https://onyx.testnets.gno.land/r/${ADDR}/ironclad"

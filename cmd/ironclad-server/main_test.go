@@ -206,7 +206,7 @@ func TestRemoteScanHandlerRejectsLoopbackBeforeConnection(t *testing.T) {
 func TestVerificationHandlerUsesSharedVerifier(t *testing.T) {
 	const target = "gno.land/r/demo/safe"
 	sourceFromRPC := "package safe\n\nfunc Hello() string { return \"ok\" }\n"
-	const realm = "gno.land/r/test/ironclad"
+	const realm = "gno.land/r/test/gnosentinel"
 
 	report := analyzer.AnalyzeSources(target, map[string]string{"safe.gno": sourceFromRPC})
 	digest := analyzer.AttestationDigest("onyx-1", target, report.SourceHash, report.ReportDigest, report.AnalyzerVersion, report.Counts)
@@ -305,6 +305,47 @@ func TestVerificationHandlerUsesSharedVerifier(t *testing.T) {
 	}
 	if result.RecomputedSource == "" || result.RecomputedReport == "" || result.RecomputedDigest == "" {
 		t.Fatalf("mismatch response omitted recomputed values: %+v", result)
+	}
+}
+
+func TestDefaultListenAddressUsesRailwayPortOnAllInterfaces(t *testing.T) {
+	t.Setenv("PORT", "41783")
+
+	if got, want := defaultListenAddress(), "0.0.0.0:41783"; got != want {
+		t.Fatalf("defaultListenAddress() = %q, want %q", got, want)
+	}
+}
+
+func TestDefaultListenAddressPreservesLocalDevelopmentDefault(t *testing.T) {
+	t.Setenv("PORT", "")
+
+	if got, want := defaultListenAddress(), "127.0.0.1:8502"; got != want {
+		t.Fatalf("defaultListenAddress() = %q, want %q", got, want)
+	}
+}
+
+func TestHealthHandlerReturnsConfiguredNetworkAndRealm(t *testing.T) {
+	const rpc = "https://rpc.onyx.testnets.gno.land:443"
+	const realm = "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad"
+	handler := newHandler(rpc, realm, "", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var response struct {
+		OK    bool   `json:"ok"`
+		RPC   string `json:"rpc"`
+		Realm string `json:"realm"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if !response.OK || response.RPC != rpc || response.Realm != realm {
+		t.Fatalf("unexpected health response: %+v", response)
 	}
 }
 

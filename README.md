@@ -2,7 +2,7 @@
 
 GnoSentinel is a Gno.land security analysis platform built around a deterministic Go AST analyzer. It scans local `.gno` source, supports browser analysis through Go WebAssembly, exports JSON and SARIF 2.1.0, and can reproduce and inspect V1 on-chain attestations.
 
-The project retains legacy `ironclad` command, package, and registry names for compatibility.
+Some legacy identifiers remain deliberately stable for compatibility with the deployed registry and existing integrations. The compatibility section below lists them and explains why they are not branding targets.
 
 ## What is implemented
 
@@ -42,10 +42,11 @@ These are static-analysis rules, not a formal proof of safety or exploitability.
 
 Requirements: Go 1.24 or newer. Node.js is needed only for the frontend tests.
 
-From the repository root, run:
+Build the branded binaries from the repository root, then start the server:
 
 ```powershell
-go run ./cmd/ironclad-server -listen 127.0.0.1:8502 -web web -rpc https://rpc.onyx.testnets.gno.land:443 -realm gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
+make build
+./bin/gnosentinel-server -listen 127.0.0.1:8502 -web web -rpc https://rpc.onyx.testnets.gno.land:443 -realm gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
 ```
 
 Open `http://127.0.0.1:8502`. Serving the frontend from the Go server keeps API requests same-origin. Localhost origins are also allowed for development; if a separate dev server calls this API, proxy its `/api` requests to this server and configure any additional exact origin with `GNOSENTINEL_ALLOWED_ORIGINS` (comma-separated, no wildcard). Adena is optional for scanning and verification; it is required only for wallet transactions and must be connected to `onyx-1`.
@@ -55,16 +56,16 @@ The default server binds to loopback. Do not expose it publicly without separate
 ## CLI and developer integrations
 
 ```sh
-go run ./cmd/ironclad rules
-go run ./cmd/ironclad scan -pkg gno.land/r/example/realm ./path/to/realm
-go run ./cmd/ironclad scan -format json ./path/to/realm
-go run ./cmd/ironclad scan -format sarif ./path/to/realm
-go run ./cmd/ironclad scan -remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/example/realm
-go run ./cmd/ironclad verify gno.land/r/example/realm
-go run ./cmd/ironclad mcp
+./bin/gnosentinel rules
+./bin/gnosentinel scan -pkg gno.land/r/example/realm ./path/to/realm
+./bin/gnosentinel scan -format json ./path/to/realm
+./bin/gnosentinel scan -format sarif ./path/to/realm
+./bin/gnosentinel scan -remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/example/realm
+./bin/gnosentinel verify gno.land/r/example/realm
+./bin/gnosentinel mcp
 ```
 
-The MCP server uses stdin/stdout and exposes source scanning, remote scanning, V1 verification, and rule listing. `action.yml` builds the CLI in a GitHub Actions runner and can emit SARIF. No external AI service is currently integrated; remediation text comes from analyzer rule metadata.
+The MCP server uses stdin/stdout and exposes source scanning, remote scanning, V1 verification, and rule listing. Its published tool names keep the `ironclad_` prefix so existing MCP clients continue to work. `action.yml` builds the CLI in a GitHub Actions runner and can emit SARIF. No external AI service is currently integrated; remediation text comes from analyzer rule metadata.
 
 ## Attestations and verification limits
 
@@ -97,8 +98,9 @@ Do not publish an attestation or send a public transaction during automated vali
 ```sh
 go test ./...
 go vet ./...
-go build ./cmd/ironclad
-go build ./cmd/ironclad-server
+mkdir -p bin
+go build -o bin/gnosentinel ./cmd/ironclad
+go build -o bin/gnosentinel-server ./cmd/ironclad-server
 node --check web/app.js
 node --check web/adena.js
 node --test web/app.test.js web/adena.test.js
@@ -122,8 +124,22 @@ The Gno realm tests and live `gnodev` E2E script require the corresponding Gno t
 - `pkg/analyzer`: AST rules, deterministic report hashing, SARIF and remote source retrieval.
 - `pkg/attestation`: shared V1 verifier.
 - `pkg/rpcpolicy`: DNS validation/pinning, redirect rejection, timeouts, and response limits for server/CLI/MCP RPC.
-- `cmd/ironclad`: CLI and MCP stdio server.
-- `cmd/ironclad-server`: HTTP API and static UI server.
-- `cmd/ironclad-wasm`: browser analyzer and verifier.
+- `cmd/ironclad`: legacy Go source entry point for the `gnosentinel` CLI and MCP stdio server. `make build` also emits the historical `bin/ironclad` alias.
+- `cmd/ironclad-server`: legacy Go source entry point for the `gnosentinel-server` HTTP API and static UI server; `make build` also emits the historical server binary alias.
+- `cmd/ironclad-wasm`: compatibility build path for the browser analyzer and verifier.
 - `gno/`: registry package and realm source, retained for V1 compatibility.
 - `web/`, `docs/`: local and hosted frontend assets; corresponding runtime assets should remain synchronized.
+
+## Legacy identifier compatibility
+
+The following identifiers are not product branding and must not be changed without a separately versioned migration:
+
+- The Go module/import path `github.com/mevlanayalcin/ironclad` and source build paths under `cmd/ironclad*` are retained for existing Go imports and build scripts. The built executables are branded `gnosentinel` and `gnosentinel-server`; Makefile builds preserve the old executable aliases.
+- The deployed registry and scoring package paths end in `/ironclad`. Gno package names, source files, generated registry links, realm queries, and test fixtures use those paths. The deployed realm and package source are not changed by this branding update.
+- `ironclad-1.0.0`, `ironclad-v1`, `ironclad-attestation-v1`, and `ironclad-v1` report/protocol identifiers are bound to V1 records, digest inputs, or verification compatibility and remain unchanged.
+- The `ironclad/parser` rule reference remains a stable analyzer identifier.
+- Existing MCP tool names (`ironclad_scan_source`, `ironclad_scan_remote`, `ironclad_verify_attestation`, and `ironclad_list_rules`) and the `ironcladRealm` JSON field remain available to existing clients.
+- The browser keeps loading `ironclad.wasm` and supports the historical `ironcladAnalyzeWASM` / `ironcladVerifyWASM` globals. New builds also expose GnoSentinel-branded globals, which the UI prefers.
+- The `ironclad:ignore` analyzer suppression directive is retained so existing source annotations keep their meaning.
+- Deployment scripts prefer `GNOSENTINEL_ADDR` but retain `IRONCLAD_ADDR` as a fallback for existing automation.
+- Existing on-chain auditor handles and the legacy hosted Pages URL are historical external identifiers; changing them would require separate registry or hosting decisions.

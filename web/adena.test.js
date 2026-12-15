@@ -77,7 +77,7 @@ function createIntegration(provider, overrides) {
         appName: "GnoSentinel",
         chainId: CHAIN_ID,
         rpcUrl: RPC_URL,
-        pkgPath: "gno.land/r/test/ironclad",
+        pkgPath: "gno.land/r/test/gnosentinel",
       },
       overrides || {}
     )

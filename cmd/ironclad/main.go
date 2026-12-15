@@ -1,4 +1,4 @@
-// Command ironclad is a fast Gno.land smart-contract static security analyzer
+// Command gnosentinel is a fast Gno.land smart-contract static security analyzer
 // supporting local directories, live remote chain scanning (vm/qfile), JSON,
 // SARIF v2.1.0, Markdown output, and onyx-1 attestation command generation.
 package main
@@ -18,7 +18,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "Usage: ironclad <scan|verify|rules|mcp> [flags] <dir-or-pkgpath>")
+		fmt.Fprintln(os.Stderr, "Usage: gnosentinel <scan|verify|rules|mcp> [flags] <dir-or-pkgpath>")
 		os.Exit(1)
 	}
 	switch os.Args[1] {
@@ -41,7 +41,7 @@ func main() {
 func runVerify(args []string) {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
 	remote := fs.String("remote", "https://rpc.onyx.testnets.gno.land:443", "Gno RPC URL for registry and source queries")
-	realm := fs.String("realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad", "Deployed Ironclad registry realm path")
+	realm := fs.String("realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad", "Deployed GnoSentinel V1 registry realm path (legacy realm identifier)")
 	chainID := fs.String("chain-id", "onyx-1", "Chain ID used for V1 attestation digest recomputation")
 	format := fs.String("format", "text", "Output format: text | json")
 	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
@@ -98,7 +98,7 @@ func runScan(args []string) {
 	format := fs.String("format", "text", "Output format: text | json | sarif | markdown")
 	targetLabel := fs.String("pkg", "", "Canonical package path label (e.g. gno.land/r/<addr>/app)")
 	chainID := fs.String("chain-id", "onyx-1", "Chain ID for attestation digest calculation")
-	attestRealm := fs.String("attest-realm", "", "Optional Ironclad realm path to print gnokey PublishAttestation command")
+	attestRealm := fs.String("attest-realm", "", "Optional registry realm path to print gnokey PublishAttestation command")
 	failOnHigh := fs.Bool("fail-on-high", false, "Exit with code 2 if any CRITICAL or HIGH findings exist")
 	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	_ = fs.Parse(args)
@@ -149,7 +149,7 @@ func runScan(args []string) {
 	case "markdown":
 		fmt.Print(analyzer.ToMarkdown(rep))
 	default:
-		fmt.Printf("Ironclad %s | Target: %s\n", rep.AnalyzerVersion, rep.Target)
+		fmt.Printf("GnoSentinel %s | Target: %s\n", rep.AnalyzerVersion, rep.Target)
 		fmt.Printf("Grade: %s (%d/100) | Files: %d | C:%d H:%d M:%d L:%d I:%d\n",
 			rep.Grade, rep.Score, rep.FilesScanned,
 			rep.Counts.Critical, rep.Counts.High, rep.Counts.Medium, rep.Counts.Low, rep.Counts.Info)
@@ -172,8 +172,8 @@ func runScan(args []string) {
 				*chainID, *attestRealm, rep.Target, rep.SourceHash, rep.ReportDigest, rep.AnalyzerVersion,
 				rep.Counts.Critical, rep.Counts.High, rep.Counts.Medium, rep.Counts.Low, rep.Counts.Info,
 				strings.Join(rep.RulesTriggered, ","),
-				fmt.Sprintf("Ironclad static audit: grade %s (%d/100)", rep.Grade, rep.Score),
-				"https://github.com/mevlanayalcin/ironclad",
+				fmt.Sprintf("GnoSentinel static analysis: grade %s (%d/100)", rep.Grade, rep.Score),
+				"https://github.com/Felix-365/GnoSentinel",
 			)
 		}
 	}

@@ -60,7 +60,11 @@ func verifyJS(_ js.Value, args []js.Value) any {
 }
 
 func main() {
-	js.Global().Set("ironcladAnalyzeWASM", js.FuncOf(analyzeJS))
-	js.Global().Set("ironcladVerifyWASM", js.FuncOf(verifyJS))
+	analyze := js.FuncOf(analyzeJS)
+	verify := js.FuncOf(verifyJS)
+	js.Global().Set("gnosentinelAnalyzeWASM", analyze)
+	js.Global().Set("gnosentinelVerifyWASM", verify)
+	js.Global().Set("ironcladAnalyzeWASM", analyze)
+	js.Global().Set("ironcladVerifyWASM", verify)
 	select {}
 }

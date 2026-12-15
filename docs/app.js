@@ -3,7 +3,7 @@
 
   const CHAIN_ID = "onyx-1";
   const DEFAULT_RPC = "https://rpc.onyx.testnets.gno.land:443";
-  const IRONCLAD_REALM = "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad";
+  const REGISTRY_REALM = "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad";
   const BROWSER_RPC_HOST = "rpc.onyx.testnets.gno.land";
   const V1_REGISTRY_RULES = new Set([
     "GNO-TC1A", "GNO-TC1B", "GNO-TC2", "GNO-TC3", "GNO-TC4",
@@ -219,8 +219,8 @@ func Render(path string) string {
       const module = await WebAssembly.instantiateStreaming(response, go.importObject);
       go.run(module.instance);
       wasmReady =
-        typeof window.ironcladAnalyzeWASM === "function" &&
-        typeof window.ironcladVerifyWASM === "function";
+        typeof (window.gnosentinelAnalyzeWASM || window.ironcladAnalyzeWASM) === "function" &&
+        typeof (window.gnosentinelVerifyWASM || window.ironcladVerifyWASM) === "function";
       updateEngineStatus(wasmReady);
       return wasmReady;
     } catch (error) {
@@ -232,7 +232,8 @@ func Render(path string) string {
 
   function runWASMAnalyze(target, files) {
     if (!wasmReady) throw new Error("The Go WASM analyzer is not ready.");
-    const raw = window.ironcladAnalyzeWASM(target, CHAIN_ID, JSON.stringify(files));
+    const analyze = window.gnosentinelAnalyzeWASM || window.ironcladAnalyzeWASM;
+    const raw = analyze(target, CHAIN_ID, JSON.stringify(files));
     const result = JSON.parse(raw);
     if (result.error) throw new Error(result.error);
     return result;
@@ -240,7 +241,8 @@ func Render(path string) string {
 
   function runWASMVerify(input) {
     if (!wasmReady) throw new Error("The Go WASM verifier is not ready.");
-    const raw = window.ironcladVerifyWASM(JSON.stringify(input));
+    const verify = window.gnosentinelVerifyWASM || window.ironcladVerifyWASM;
+    const raw = verify(JSON.stringify(input));
     const result = JSON.parse(raw);
     if (result.error) throw new Error(result.error);
     return result;
@@ -316,7 +318,7 @@ func Render(path string) string {
         appName: "GnoSentinel",
         chainId: CHAIN_ID,
         rpcUrl: DEFAULT_RPC,
-        pkgPath: IRONCLAD_REALM,
+        pkgPath: REGISTRY_REALM,
         onStateChange: renderWalletState
       });
     } else {
@@ -394,7 +396,7 @@ func Render(path string) string {
       }
     } catch (_) {}
     if (!rulesCatalog.length) {
-      const catalog = window.ironcladRules || null;
+      const catalog = window.gnosentinelRules || window.ironcladRules || null;
       if (catalog) rulesCatalog = catalog;
     }
     renderRules();
@@ -657,7 +659,7 @@ func Render(path string) string {
         data = runWASMAnalyze(pkg, files);
         data.sourceFiles = files;
         try {
-          const raw = await abciQuery(rpc, "vm/qrender", `${IRONCLAD_REALM}:json/pkg/${pkg}`);
+          const raw = await abciQuery(rpc, "vm/qrender", `${REGISTRY_REALM}:json/pkg/${pkg}`);
           data.onChainAttestation = JSON.parse(raw);
         } catch (_) {
           data.onChainAttestation = null;
@@ -749,7 +751,7 @@ func Render(path string) string {
           String(report.counts.info),
           (report.rulesTriggered || []).join(","),
           `GnoSentinel WASM audit: Grade ${report.grade} (${report.score}/100)`,
-          "https://github.com/mevlanayalcin/ironclad"
+          "https://github.com/Felix-365/GnoSentinel"
         ],
         `GnoSentinel PublishAttestation ${report.target}`
       );
@@ -930,8 +932,8 @@ func Render(path string) string {
     setRegistryMessage($("registryTableBody"), 8, "Loading live attestations");
     try {
       const [summaryRaw, recordsRaw] = await Promise.all([
-        abciQuery(rpc, "vm/qrender", `${IRONCLAD_REALM}:json/summary`),
-        abciQuery(rpc, "vm/qrender", `${IRONCLAD_REALM}:json/attestations`)
+        abciQuery(rpc, "vm/qrender", `${REGISTRY_REALM}:json/summary`),
+        abciQuery(rpc, "vm/qrender", `${REGISTRY_REALM}:json/attestations`)
       ]);
       const summary = JSON.parse(summaryRaw);
       const records = JSON.parse(recordsRaw);

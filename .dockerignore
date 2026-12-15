@@ -1,0 +1,11 @@
+.git
+.github
+.env
+.env.*
+bin
+docs
+gno
+node_modules
+scripts
+test-artifacts
+*.mp4

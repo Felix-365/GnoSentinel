@@ -149,6 +149,7 @@ function createHarness(options = {}) {
   const localStorageValues = new Map();
   const window = {
     location: { protocol: "http:" },
+    gnosentinelRules: null,
     ironcladRules: null,
     adena: null
   };
@@ -176,11 +177,14 @@ function createHarness(options = {}) {
     Go: function Go() {
       this.importObject = {};
       this.run = () => {
-        window.ironcladAnalyzeWASM = (target) => {
+        const analyze = (target) => {
           wasmCalls++;
           return JSON.stringify(scanResult(target));
         };
-        window.ironcladVerifyWASM = () => JSON.stringify(verificationResult);
+        const verify = () => JSON.stringify(verificationResult);
+        const prefix = options.legacyWASM ? "ironclad" : "gnosentinel";
+        window[`${prefix}AnalyzeWASM`] = analyze;
+        window[`${prefix}VerifyWASM`] = verify;
       };
     },
     AdenaIntegration: {
@@ -331,6 +335,18 @@ test("network unavailability falls back to WASM and target edits invalidate the 
   assert.equal(app.elements.get("digestLine").textContent, "");
   assert.equal(app.elements.get("exportJsonBtn").disabled, true);
   assert.equal(app.elements.get("publishAdenaBtn").disabled, true);
+});
+
+test("legacy WASM globals remain supported", async () => {
+  const app = createHarness({ legacyWASM: true });
+  await settleBootstrap();
+  app.sourceFetchError = new TypeError("Failed to fetch");
+  app.elements.get("sourceEditor").value = "package test";
+
+  await app.elements.get("runScannerBtn").trigger("click");
+
+  assert.equal(app.wasmCalls, 1);
+  assert.match(app.elements.get("verdictTitle").textContent, /Grade A\+/);
 });
 
 test("an absent HTTP scan endpoint falls back to WASM", async () => {

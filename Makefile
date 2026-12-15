@@ -14,8 +14,10 @@ gno-lint:
 
 build:
 	mkdir -p bin
-	go build -o bin/ironclad ./cmd/ironclad
-	go build -o bin/ironclad-server ./cmd/ironclad-server
+	go build -o bin/gnosentinel ./cmd/ironclad
+	cp -f bin/gnosentinel bin/ironclad
+	go build -o bin/gnosentinel-server ./cmd/ironclad-server
+	cp -f bin/gnosentinel-server bin/ironclad-server
 
 build-wasm:
 	GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags="-s -w" -o web/ironclad.wasm ./cmd/ironclad-wasm
