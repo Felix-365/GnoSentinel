@@ -19,4 +19,4 @@ ENV PORT=8080
 EXPOSE 8080
 USER app
 
-CMD ["/app/gnosentinel-server", "-web", "/app/web", "-rpc", "https://rpc.onyx.testnets.gno.land:443", "-realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad"]
+CMD ["/app/gnosentinel-server", "-web", "/app/web", "-rpc", "https://rpc.gno.land:443", "-realm", "gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad"]

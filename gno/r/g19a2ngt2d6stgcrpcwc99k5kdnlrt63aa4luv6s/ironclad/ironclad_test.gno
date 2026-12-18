@@ -171,6 +171,6 @@ func TestGnowebLinksAndR2Hardening(cur realm, t *testing.T) {
 	for _, v := range views {
 		uassert.False(t, strings.Contains(v, "](:"))
 	}
-	uassert.True(t, strings.Contains(views[0], "/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:taxonomy"))
+	uassert.True(t, strings.Contains(views[0], "/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:taxonomy"))
 	uassert.True(t, strings.Contains(views[0], "$help&func=PublishAttestation"))
 }

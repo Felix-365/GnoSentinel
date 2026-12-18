@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	pironclad "gno.land/p/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad"
+	pironclad "gno.land/p/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/markdown/sanitize/v0"
 	"gno.land/p/nt/seqid/v0"
@@ -28,14 +28,14 @@ const (
 	ChallengeAccepted = "accepted"
 	ChallengeRebutted = "rebutted"
 
-	maxRenderRows  = 25
-	maxPage        = 10000  // prevents (page-1)*maxRenderRows overflow
-	maxFindingCnt  = 100000 // prevents int64 score-penalty wraparound (R5)
-	maxHandleLen   = 40
-	maxBioLen      = 240
-	maxSummaryLen  = 400
-	maxRulesLen    = 240
-	maxURLLen      = 200
+	maxRenderRows = 25
+	maxPage       = 10000  // prevents (page-1)*maxRenderRows overflow
+	maxFindingCnt = 100000 // prevents int64 score-penalty wraparound (R5)
+	maxHandleLen  = 40
+	maxBioLen     = 240
+	maxSummaryLen = 400
+	maxRulesLen   = 240
+	maxURLLen     = 200
 )
 
 type auditorRecord struct {
@@ -138,19 +138,19 @@ type ChallengeView struct {
 
 // Strictly unexported realm state (zero GLOBAL001 violations).
 var (
-	auditors            = avl.NewTree() // addr -> *auditorRecord
-	handleIndex         = avl.NewTree() // lower(handle) -> address (uniqueness)
-	attestations        = avl.NewTree() // seqid.Binary() -> *attestationRecord
-	pkgIndex            = avl.NewTree() // pkgPath -> bool (distinct package count)
-	latestByPkgAuditor  = avl.NewTree() // pkgPath+"|"+auditor -> uint64 (R2: no hijack)
-	pkgAttestations     = avl.NewTree() // pkgPath+"|"+seqid.Binary() -> uint64 (history)
-	auditorDigestIndex  = avl.NewTree() // digest+"|"+auditor -> uint64 (R3: no squatting)
-	digestFirstIndex    = avl.NewTree() // digest -> uint64 (lookup helper, non-blocking)
-	challenges          = avl.NewTree() // seqid.Binary() -> *challengeRecord
-	attChallenges       = avl.NewTree() // seqid(attID).Binary()+"|"+seqid(chID).Binary() -> uint64
-	challengeDedup      = avl.NewTree() // attID|rule|evidence|challenger -> challengeID
-	nextAttestID        seqid.ID
-	nextChallengeID     seqid.ID
+	auditors           = avl.NewTree() // addr -> *auditorRecord
+	handleIndex        = avl.NewTree() // lower(handle) -> address (uniqueness)
+	attestations       = avl.NewTree() // seqid.Binary() -> *attestationRecord
+	pkgIndex           = avl.NewTree() // pkgPath -> bool (distinct package count)
+	latestByPkgAuditor = avl.NewTree() // pkgPath+"|"+auditor -> uint64 (R2: no hijack)
+	pkgAttestations    = avl.NewTree() // pkgPath+"|"+seqid.Binary() -> uint64 (history)
+	auditorDigestIndex = avl.NewTree() // digest+"|"+auditor -> uint64 (R3: no squatting)
+	digestFirstIndex   = avl.NewTree() // digest -> uint64 (lookup helper, non-blocking)
+	challenges         = avl.NewTree() // seqid.Binary() -> *challengeRecord
+	attChallenges      = avl.NewTree() // seqid(attID).Binary()+"|"+seqid(chID).Binary() -> uint64
+	challengeDedup     = avl.NewTree() // attID|rule|evidence|challenger -> challengeID
+	nextAttestID       seqid.ID
+	nextChallengeID    seqid.ID
 )
 
 func mustCurrent(cur realm) {
@@ -792,7 +792,7 @@ func Render(path string) string {
 	if strings.HasPrefix(path, "json/") {
 		return renderJSON(strings.TrimPrefix(path, "json/"))
 	}
-	return "# Ironclad — Not Found\n\nUnknown path " + sanitize.InlineCode(path) + ".\n\n[Back to Home](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad)\n"
+	return "# Ironclad — Not Found\n\nUnknown path " + sanitize.InlineCode(path) + ".\n\n[Back to Home](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad)\n"
 }
 
 func renderHome(page int) string {
@@ -822,7 +822,7 @@ func renderHome(page int) string {
 			shortAud := r.auditor.String()[:12] + "..."
 			// R6: validated ASCII tokens placed cleanly inside backticks (no backslash artifacts).
 			b.WriteString(ufmt.Sprintf(
-				"| [%d](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:attestation/%d) | [`%s`](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:pkg/%s) | `%s` | **%s** | `%d/100` | `%d/%d/%d/%d` | `%s` | `%d` (%d open) | `%s` |\n",
+				"| [%d](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:attestation/%d) | [`%s`](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:pkg/%s) | `%s` | **%s** | `%d/100` | `%d/%d/%d/%d` | `%s` | `%d` (%d open) | `%s` |\n",
 				r.id, r.id,
 				r.targetPkgPath,
 				r.targetPkgPath,
@@ -838,24 +838,24 @@ func renderHome(page int) string {
 		})
 		b.WriteString("\n")
 		if page > 1 {
-			b.WriteString(ufmt.Sprintf("[Prev Page](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:page/%d) ", page-1))
+			b.WriteString(ufmt.Sprintf("[Prev Page](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:page/%d) ", page-1))
 		}
 		if page < maxPage && offset+maxRenderRows < attestations.Size() {
-			b.WriteString(ufmt.Sprintf("[Next Page](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:page/%d)", page+1))
+			b.WriteString(ufmt.Sprintf("[Next Page](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:page/%d)", page+1))
 		}
 		b.WriteString("\n\n")
 	}
 
 	b.WriteString("## Actions & Navigation\n\n")
-	b.WriteString("- [Register as Auditor](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad$help&func=RegisterAuditor) · [Publish Attestation](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad$help&func=PublishAttestation) · [Challenge Attestation](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad$help&func=ChallengeAttestation)\n")
-	b.WriteString("- [Threat-Class Taxonomy (15 Rules)](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:taxonomy) · [Auditor Directory](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:auditors)\n")
+	b.WriteString("- [Register as Auditor](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad$help&func=RegisterAuditor) · [Publish Attestation](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad$help&func=PublishAttestation) · [Challenge Attestation](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad$help&func=ChallengeAttestation)\n")
+	b.WriteString("- [Threat-Class Taxonomy (15 Rules)](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:taxonomy) · [Auditor Directory](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:auditors)\n")
 	b.WriteString("- Machine JSON: `:json/summary`, `:json/attestations`, `:json/pkg/<pkgPath>`, `:json/pkg-all/<pkgPath>`, `:json/attestation/<id>`\n")
 	return b.String()
 }
 
 func renderTaxonomy() string {
 	var b strings.Builder
-	b.WriteString("# Ironclad — Official Gno Security Threat-Class Taxonomy (15 Rules)\n\n[Back to Home](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad)\n\n")
+	b.WriteString("# Ironclad — Official Gno Security Threat-Class Taxonomy (15 Rules)\n\n[Back to Home](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad)\n\n")
 	b.WriteString("| Rule ID | Severity | Threat Class | Reference | Remediation |\n|---|---|---|---|---|\n")
 	// Include GNO-SEC01 explicitly alongside the 14 pure /p/ taxonomy entries so all 15 rules are listed.
 	b.WriteString("| `GNO-SEC01` | `CRITICAL` | Crossing function missing cur.IsCurrent() guard | `docs/resources/gno-ai-contract-review.md#1` | Call if !cur.IsCurrent() { panic(...) } before reading cur.Previous() or cur.Address(). |\n")
@@ -870,7 +870,7 @@ func renderTaxonomy() string {
 
 func renderAuditors(page int) string {
 	var b strings.Builder
-	b.WriteString(ufmt.Sprintf("# Ironclad — Registered Auditors (Page %d)\n\n[Back to Home](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad)\n\n", page))
+	b.WriteString(ufmt.Sprintf("# Ironclad — Registered Auditors (Page %d)\n\n[Back to Home](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad)\n\n", page))
 	if auditors.Size() == 0 {
 		b.WriteString("_No auditors registered yet._\n")
 		return b.String()
@@ -891,7 +891,7 @@ func renderAuditors(page int) string {
 // renderPackageDetail lists ALL auditors' attestations for a package (R2: multi-auditor view, no hijack).
 func renderPackageDetail(pkgPath string) string {
 	if !pironclad.ValidatePkgPath(pkgPath) {
-		return "# Invalid Package Path\n\nPath " + sanitize.InlineCode(pkgPath) + " is not a valid `gno.land/r/...` or `gno.land/p/...` path.\n\n[Back to Home](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad)\n"
+		return "# Invalid Package Path\n\nPath " + sanitize.InlineCode(pkgPath) + " is not a valid `gno.land/r/...` or `gno.land/p/...` path.\n\n[Back to Home](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad)\n"
 	}
 	prefix := pkgPath + "|"
 	end := pkgPath + "}"
@@ -906,7 +906,7 @@ func renderPackageDetail(pkgPath string) string {
 		return seen >= maxRenderRows
 	})
 	if len(rows) == 0 {
-		return "# Package Not Attested\n\nNo Ironclad audit attestation exists for `" + pkgPath + "`.\n\n[Back to Home](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad)\n"
+		return "# Package Not Attested\n\nNo Ironclad audit attestation exists for `" + pkgPath + "`.\n\n[Back to Home](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad)\n"
 	}
 
 	// Compute multi-auditor consensus summary over active (non-revoked) latest per auditor
@@ -931,7 +931,7 @@ func renderPackageDetail(pkgPath string) string {
 
 	var b strings.Builder
 	b.WriteString("# Security Certificates: `" + pkgPath + "`\n\n")
-	b.WriteString("[Back to Home](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad) | [Taxonomy](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:taxonomy)\n\n")
+	b.WriteString("[Back to Home](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad) | [Taxonomy](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:taxonomy)\n\n")
 	if activeCount > 0 {
 		avg := scoreSum / activeCount
 		b.WriteString(ufmt.Sprintf(
@@ -950,7 +950,7 @@ func renderPackageDetail(pkgPath string) string {
 			audLabel = sanitize.TableCell(aud.handle)
 		}
 		b.WriteString(ufmt.Sprintf(
-			"| [#%d](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:attestation/%d) | %s | **%s** | `%d/100` | `%d/%d/%d/%d` | `%s` | `%d` (%d open) | `%s` | `%d` |\n",
+			"| [#%d](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:attestation/%d) | %s | **%s** | `%d/100` | `%d/%d/%d/%d` | `%s` | `%d` (%d open) | `%s` | `%d` |\n",
 			r.id, r.id,
 			audLabel,
 			r.grade,
@@ -983,7 +983,7 @@ func renderAttestationDetail(rawID string) string {
 
 	var b strings.Builder
 	b.WriteString(ufmt.Sprintf("# Attestation #%d — `%s`\n\n", att.ID, att.TargetPkgPath))
-	b.WriteString(ufmt.Sprintf("[Back to Home](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad) | [All Certificates for Package](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad:pkg/%s) | [Challenge Attestation](/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad$help&func=ChallengeAttestation&attestationID=%d)\n\n", att.TargetPkgPath, att.ID))
+	b.WriteString(ufmt.Sprintf("[Back to Home](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad) | [All Certificates for Package](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad:pkg/%s) | [Challenge Attestation](/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad$help&func=ChallengeAttestation&attestationID=%d)\n\n", att.TargetPkgPath, att.ID))
 	b.WriteString(ufmt.Sprintf(
 		"> **Self-Reported Auditor Grade: `%s` (`%d / 100`)** — Status: `%s` — Open Challenges: `%d` — Analyzer: `%s`\n\n",
 		att.Grade, att.Score, att.Status, att.OpenChallenges, att.AnalyzerVersion,

@@ -13,13 +13,13 @@ inputs:
     required: false
     default: ""
   remote:
-    description: "Optional Gno RPC URL for live vm/qfile scanning (e.g. https://rpc.onyx.testnets.gno.land:443)"
+    description: "Optional Gno RPC URL for live vm/qfile scanning (e.g. https://rpc.gno.land:443)"
     required: false
     default: ""
   chain-id:
     description: "Gno chain ID for canonical AttestationDigest calculation"
     required: false
-    default: "onyx-1"
+    default: "gnoland-1"
   sarif-file:
     description: "Optional path to write SARIF v2.1.0 report for GitHub Code Scanning"
     required: false

@@ -360,8 +360,8 @@ func TestDefaultListenAddressPreservesLocalDevelopmentDefault(t *testing.T) {
 }
 
 func TestHealthHandlerReturnsConfiguredNetworkAndRealm(t *testing.T) {
-	const rpc = "https://rpc.onyx.testnets.gno.land:443"
-	const realm = "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad"
+	const rpc = "https://rpc.gno.land:443"
+	const realm = "gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad"
 	handler := newHandler(rpc, realm, "", nil)
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	rec := httptest.NewRecorder()

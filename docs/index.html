@@ -39,7 +39,7 @@
       <div class="sidebar-footer">
         <div class="network-state">
           <span class="status-dot amber" id="sidebarNetworkDot"></span>
-          <div><strong id="sidebarNetwork">onyx-1</strong><small id="sidebarNetworkStatus">Checking RPC</small></div>
+          <div><strong id="sidebarNetwork">gnoland-1</strong><small id="sidebarNetworkStatus">Checking RPC</small></div>
         </div>
         <button class="icon-button sidebar-close" id="sidebarClose" aria-label="Close navigation">×</button>
       </div>
@@ -66,7 +66,7 @@
 
           <div class="status-grid">
             <article class="status-card"><div class="status-card-label">Analyzer engine</div><div class="status-card-value" id="commandEngine">Loading</div><small id="commandEngineDetail">Initializing WASM</small></article>
-            <article class="status-card"><div class="status-card-label">Network</div><div class="status-card-value" id="commandNetwork">onyx-1</div><small id="commandNetworkDetail">Checking connection</small></article>
+            <article class="status-card"><div class="status-card-label">Network</div><div class="status-card-value" id="commandNetwork">gnoland-1</div><small id="commandNetworkDetail">Checking connection</small></article>
             <article class="status-card"><div class="status-card-label">Adena wallet</div><div class="status-card-value" id="commandWallet">Disconnected</div><small id="commandWalletDetail">No account connected</small></article>
             <article class="status-card"><div class="status-card-label">Registry</div><div class="status-card-value" id="commandRegistry">—</div><small id="commandRegistryDetail">Loading attestations</small></article>
           </div>
@@ -100,8 +100,8 @@
                 <label for="sourceEditor">Gno source</label><textarea id="sourceEditor" spellcheck="false" rows="18" placeholder="package demo"></textarea>
               </div>
               <div id="remoteScanControls" hidden>
-                <label for="rpcInput">RPC endpoint</label><input id="rpcInput" value="https://rpc.onyx.testnets.gno.land:443">
-                <label for="pkgInput">Package or realm path</label><input id="pkgInput" value="gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad">
+                <label for="rpcInput">RPC endpoint</label><input id="rpcInput" value="https://rpc.gno.land:443">
+                <label for="pkgInput">Package or realm path</label><input id="pkgInput" value="gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad">
               </div>
               <button class="button primary full" id="runScannerBtn">Run analysis</button>
               <div class="export-row"><button class="button secondary" id="exportSarifBtn" disabled>SARIF</button><button class="button secondary" id="exportJsonBtn" disabled>JSON</button></div>
@@ -143,7 +143,7 @@
         <section class="view" id="view-wallet">
           <div class="page-heading"><div><p class="eyebrow">IDENTITY</p><h1>Wallet &amp; Identity</h1></div></div>
           <div class="wallet-layout">
-            <section class="panel wallet-card"><div class="wallet-symbol">GS</div><p class="eyebrow">ADENA WALLET</p><h2 id="walletStatusTitle">Not connected</h2><p id="walletStatusDetail">Connect Adena to use on-chain attestation actions.</p><button class="button primary full" id="walletConnectBtn">Connect Adena</button><button class="button secondary full" id="walletSwitchBtn" hidden>Switch to onyx-1</button></section>
+            <section class="panel wallet-card"><div class="wallet-symbol">GS</div><p class="eyebrow">ADENA WALLET</p><h2 id="walletStatusTitle">Not connected</h2><p id="walletStatusDetail">Connect Adena to use on-chain attestation actions.</p><button class="button primary full" id="walletConnectBtn">Connect Adena</button><button class="button secondary full" id="walletSwitchBtn" hidden>Switch to gnoland-1</button></section>
             <section class="panel"><div class="panel-header"><div><p class="eyebrow">CONNECTION DETAILS</p><h2>Account state</h2></div><span class="badge neutral" id="walletNetworkBadge">Unknown network</span></div><dl class="detail-list"><div><dt>Address</dt><dd id="walletAddress">Not available</dd></div><div><dt>Chain</dt><dd id="walletChain">Not available</dd></div><div><dt>RPC</dt><dd id="walletRpc">Not available</dd></div><div><dt>Coins</dt><dd id="walletCoins">Not available</dd></div></dl></section>
           </div>
           <section class="panel"><div class="panel-header"><div><p class="eyebrow">ACTIVITY</p><h2>Relevant on-chain activity</h2></div></div><div id="walletActivity" class="empty-state large">No transaction activity recorded in this session.</div></section>

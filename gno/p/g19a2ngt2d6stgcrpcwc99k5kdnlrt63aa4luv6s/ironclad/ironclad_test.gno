@@ -28,7 +28,7 @@ func TestScoringAndGrades(t *testing.T) {
 }
 
 func TestValidatePkgPath(t *testing.T) {
-	uassert.True(t, ValidatePkgPath("gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/tollgate"))
+	uassert.True(t, ValidatePkgPath("gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/tollgate"))
 	uassert.True(t, ValidatePkgPath("gno.land/p/nt/avl/v0"))
 	uassert.False(t, ValidatePkgPath("gno.land/r/../evil"))
 	uassert.False(t, ValidatePkgPath("http://evil.com/r/x"))

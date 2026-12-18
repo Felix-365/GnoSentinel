@@ -1,5 +1,5 @@
 [workspace]
 members = [
-  "./gno/p/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad",
-  "./gno/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad",
+  "./gno/p/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad",
+  "./gno/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad",
 ]

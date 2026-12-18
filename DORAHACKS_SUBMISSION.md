@@ -6,8 +6,8 @@
 
 - **Repository:** https://github.com/Felix-365/GnoSentinel
 - **Existing hosted UI URL (legacy Pages address):** https://mevlanayalcin.github.io/ironclad/
-- **Configured network:** Gno Onyx-1
-- **Registry realm path:** `gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad`
+- **Configured network:** Gno.land mainnet (`gnoland-1`)
+- **Registry realm path:** `gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad` (deployment pending)
 
 These are configured project references; this file does not assert current network availability or independently refreshed registry counts.
 
@@ -19,16 +19,16 @@ Outputs include findings with locations and remediation guidance, deterministic 
 
 ## Integrations
 
-- **Adena:** optional account/network connection; scanning and verification work without a wallet. Transactions require user approval in Adena on Onyx-1.
+- **Adena:** optional account/network connection; scanning and verification work without a wallet. Transactions require user approval in Adena on `gnoland-1`.
 - **Registry:** the existing V1 Gno realm stores auditor-submitted report metadata. The shared verifier checks record shape, digest, registry status/target, and reproduction against available source.
 - **CLI and MCP:** local/remote scans, rule listing, V1 verification, and stdio MCP tools.
 - **GitHub Action:** local analyzer invocation and SARIF report output.
-- **RPC:** remote source retrieval uses the Phase 1 server/CLI policy; the browser's direct RPC option is restricted to the configured Onyx-1 endpoint.
+- **RPC:** remote source retrieval uses the Phase 1 server/CLI policy; the browser's direct RPC option is restricted to `rpc.gno.land` on mainnet.
 
 ## Demo walkthrough
 
 1. Start the server using the command in [README.md](./README.md) and open the local UI.
-2. Optionally connect Adena and confirm the Onyx-1 network.
+2. Optionally connect Adena and confirm the `gnoland-1` network.
 3. Scan a Gno source package; inspect findings, hashes, and remediation guidance.
 4. Change source or target and rerun to demonstrate stale-result invalidation.
 5. Export the current result as JSON and SARIF.

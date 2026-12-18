@@ -1,6 +1,6 @@
 // Command gnosentinel is a fast Gno.land smart-contract static security analyzer
 // supporting local directories, live remote chain scanning (vm/qfile), JSON,
-// SARIF v2.1.0, Markdown output, and onyx-1 attestation command generation.
+// SARIF v2.1.0, Markdown output, and gnoland-1 attestation command generation.
 package main
 
 import (
@@ -40,9 +40,9 @@ func main() {
 
 func runVerify(args []string) {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
-	remote := fs.String("remote", "https://rpc.onyx.testnets.gno.land:443", "Gno RPC URL for registry and source queries")
-	realm := fs.String("realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad", "Deployed GnoSentinel V1 registry realm path (legacy realm identifier)")
-	chainID := fs.String("chain-id", "onyx-1", "Chain ID used for V1 attestation digest recomputation")
+	remote := fs.String("remote", "https://rpc.gno.land:443", "Gno RPC URL for registry and source queries")
+	realm := fs.String("realm", "gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad", "GnoSentinel V1 registry realm path")
+	chainID := fs.String("chain-id", "gnoland-1", "Chain ID used for V1 attestation digest recomputation")
 	format := fs.String("format", "text", "Output format: text | json")
 	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	_ = fs.Parse(args)
@@ -94,10 +94,10 @@ func runVerify(args []string) {
 
 func runScan(args []string) {
 	fs := flag.NewFlagSet("scan", flag.ExitOnError)
-	remote := fs.String("remote", "", "Gno RPC URL for live remote package scanning via vm/qfile (e.g. https://rpc.onyx.testnets.gno.land:443)")
+	remote := fs.String("remote", "", "Gno RPC URL for live remote package scanning via vm/qfile (e.g. https://rpc.gno.land:443)")
 	format := fs.String("format", "text", "Output format: text | json | sarif | markdown")
 	targetLabel := fs.String("pkg", "", "Canonical package path label (e.g. gno.land/r/<addr>/app)")
-	chainID := fs.String("chain-id", "onyx-1", "Chain ID for attestation digest calculation")
+	chainID := fs.String("chain-id", "gnoland-1", "Chain ID for attestation digest calculation")
 	attestRealm := fs.String("attest-realm", "", "Optional registry realm path to print gnokey PublishAttestation command")
 	failOnHigh := fs.Bool("fail-on-high", false, "Exit with code 2 if any CRITICAL or HIGH findings exist")
 	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")

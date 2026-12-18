@@ -24,8 +24,8 @@ jobs:
           mkdir -p ./bin
           go build -o ./bin/gnosentinel ./cmd/ironclad
           GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o /tmp/gnosentinel.wasm ./cmd/ironclad-wasm
-          ./bin/gnosentinel scan --pkg gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad --fail-on-high ./gno/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-          ./bin/gnosentinel scan --pkg gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad --format sarif ./gno/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad > gnosentinel.sarif
+          ./bin/gnosentinel scan --pkg gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad --fail-on-high ./gno/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad
+          ./bin/gnosentinel scan --pkg gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad --format sarif ./gno/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad > gnosentinel.sarif
       - name: Upload SARIF report to GitHub Code Scanning
         uses: github/codeql-action/upload-sarif@v3
         continue-on-error: true
@@ -36,5 +36,5 @@ jobs:
           curl -sSL https://github.com/gnolang/gno/releases/download/v1.8.0-rc.1/gno_linux_amd64 -o /tmp/gno
           chmod +x /tmp/gno
           git clone --depth 1 --branch v1.8.0-rc.1 https://github.com/gnolang/gno.git /tmp/gnoroot
-          GNOROOT=/tmp/gnoroot /tmp/gno test -root-dir /tmp/gnoroot -v ./gno/p/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad ./gno/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
-          GNOROOT=/tmp/gnoroot /tmp/gno lint -root-dir /tmp/gnoroot -v ./gno/p/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad ./gno/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
+          GNOROOT=/tmp/gnoroot /tmp/gno test -root-dir /tmp/gnoroot -v ./gno/p/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad ./gno/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad
+          GNOROOT=/tmp/gnoroot /tmp/gno lint -root-dir /tmp/gnoroot -v ./gno/p/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad ./gno/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad

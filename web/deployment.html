@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GnoSentinel Mainnet Deployment</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #101214; color: #e9ecef; }
+    body { margin: 0; }
+    main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { margin: 8px 0 18px; }
+    .eyebrow { color: #8fa3b8; font-size: 12px; letter-spacing: .12em; }
+    .panel { border: 1px solid #30363d; background: #16191d; border-radius: 12px; padding: 18px; margin: 14px 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    dt { color: #8fa3b8; font-size: 12px; }
+    dd { margin: 4px 0 12px; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+    button { border: 0; border-radius: 8px; padding: 11px 14px; font-weight: 700; cursor: pointer; }
+    button.primary { background: #55a8ff; color: #09101a; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .success { color: #65d69a; }
+    .error { color: #ff8c8c; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #0d1013; border: 1px solid #30363d; border-radius: 8px; padding: 12px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">LOCAL REVIEW-ONLY DEPLOYMENT</p>
+    <h1>GnoSentinel Mainnet Deployment</h1>
+    <section class="panel">
+      <div class="grid">
+        <div><strong>Creator</strong><br><code>g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s</code></div>
+        <div><strong>Package</strong><br><code>gno.land/p/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad</code></div>
+        <div><strong>Network</strong><br><code>gnoland-1</code></div>
+      </div>
+    </section>
+    <section class="panel">
+      <button class="primary" id="signButton">Connect Adena and Sign for Review</button>
+      <p id="status">No signing or broadcasting has been requested.</p>
+    </section>
+    <section class="panel" id="reviewPanel" hidden>
+      <h2>Transaction review</h2>
+      <dl id="reviewDetails"></dl>
+      <h3>Reconstructed Amino transaction</h3>
+      <pre id="encodedTx"></pre>
+      <p class="success"><strong>Broadcast remains disabled.</strong> This helper only signs and simulates.</p>
+    </section>
+  </main>
+  <script src="deployment.js"></script>
+</body>
+</html>

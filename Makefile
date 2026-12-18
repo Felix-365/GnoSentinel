@@ -1,6 +1,6 @@
 GNOROOT ?= /home/ubuntu/gnome-tavern/gno
 GNO_BIN ?= /home/ubuntu/gnome-tavern/bin/gno
-ADDR    ?= g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2
+ADDR    ?= g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s
 
 .PHONY: all gno-test gno-lint build build-wasm go-test e2e deploy-onyx
 

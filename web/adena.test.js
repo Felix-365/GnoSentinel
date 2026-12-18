@@ -6,8 +6,8 @@ const AdenaIntegration = require("./adena.js");
 
 const ACCOUNT_A = "g1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const ACCOUNT_B = "g1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-const CHAIN_ID = "onyx-1";
-const RPC_URL = "https://rpc.onyx.testnets.gno.land:443";
+const CHAIN_ID = "gnoland-1";
+const RPC_URL = "https://rpc.gno.land:443";
 
 function success(type, data) {
   return { code: 0, status: "success", type, data };
@@ -159,8 +159,8 @@ test("wrong network is distinguished from connected state", async function () {
   const provider = createProvider({
     GetNetwork: async function () {
       return success("GET_NETWORK", {
-        chainId: "gnoland-1",
-        rpcUrl: "https://rpc.gno.land:443",
+        chainId: "onyx-1",
+        rpcUrl: "https://rpc.onyx.testnets.gno.land:443",
       });
     },
   });
@@ -194,10 +194,10 @@ test("network change refreshes the current network", async function () {
   await integration.connect();
 
   provider._setNetwork({
-    chainId: "gnoland-1",
-    rpcUrl: "https://rpc.gno.land:443",
+    chainId: "onyx-1",
+    rpcUrl: "https://rpc.onyx.testnets.gno.land:443",
   });
-  provider._emit("changedNetwork", "gnoland-1");
+  provider._emit("changedNetwork", "onyx-1");
   await new Promise(function (resolve) {
     setImmediate(resolve);
   });
@@ -271,8 +271,8 @@ test("transaction is blocked while Adena is on the wrong network", async functio
   const provider = createProvider({
     GetNetwork: async function () {
       return success("GET_NETWORK", {
-        chainId: "gnoland-1",
-        rpcUrl: "https://rpc.gno.land:443",
+        chainId: "onyx-1",
+        rpcUrl: "https://rpc.onyx.testnets.gno.land:443",
       });
     },
   });

@@ -1,10 +1,10 @@
 (function () {
   "use strict";
 
-  const CHAIN_ID = "onyx-1";
-  const DEFAULT_RPC = "https://rpc.onyx.testnets.gno.land:443";
-  const REGISTRY_REALM = "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad";
-  const BROWSER_RPC_HOST = "rpc.onyx.testnets.gno.land";
+  const CHAIN_ID = "gnoland-1";
+  const DEFAULT_RPC = "https://rpc.gno.land:443";
+  const REGISTRY_REALM = "gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad";
+  const BROWSER_RPC_HOST = "rpc.gno.land";
   const V1_REGISTRY_RULES = new Set([
     "GNO-TC1A", "GNO-TC1B", "GNO-TC2", "GNO-TC3", "GNO-TC4",
     "GNO-SEC01", "GNO-SEC02", "GNO-SEC03", "GNO-SEC04", "GNO-SEC05", "GNO-SEC06", "GNO-SEC07",
@@ -163,14 +163,14 @@ func Render(path string) string {
     try {
       url = new URL(rawURL);
     } catch (_) {
-      throw new Error("RPC URL must be the official Onyx-1 HTTPS endpoint.");
+      throw new Error("RPC URL must be the official Gno.land mainnet HTTPS endpoint.");
     }
     if (url.protocol !== "https:" ||
         url.hostname.toLowerCase() !== BROWSER_RPC_HOST ||
         (url.port && url.port !== "443") ||
         url.username || url.password || url.pathname !== "/" ||
         url.search || url.hash) {
-      throw new Error("RPC URL must be the official Onyx-1 HTTPS endpoint.");
+      throw new Error("RPC URL must be the official Gno.land mainnet HTTPS endpoint.");
     }
     return `https://${BROWSER_RPC_HOST}:443`;
   }
@@ -605,6 +605,7 @@ func Render(path string) string {
     if (response.status === 404 && data?.error) {
       throw new Error(data.error);
     }
+    if (response.status === 404) return null;
     if (response.status === 405) return null;
     if (!response.ok) {
       throw new Error(data?.error || `Analysis API returned HTTP ${response.status}`);
@@ -646,7 +647,7 @@ func Render(path string) string {
     const rpcInput = $("rpcInput").value.trim() || DEFAULT_RPC;
     const pkgInput = $("pkgInput").value.trim();
     const snapshot = { mode: "remote", rpcInput, pkgInput };
-    const generation = beginScan("Fetching live source", "Validating the Onyx-1 RPC and package path.");
+    const generation = beginScan("Fetching live source", "Validating the Gno.land mainnet RPC and package path.");
     try {
       const rpc = validateBrowserRPCUrl(rpcInput);
       const pkg = validatePackagePath(pkgInput);
@@ -956,7 +957,7 @@ func Render(path string) string {
       $("commandRegistryDetail").textContent = `${registryText(summary.packages ?? 0)} packages`;
       $("sidebarNetworkStatus").textContent = "Registry reachable";
       $("sidebarNetworkDot").className = "status-dot sage";
-      $("commandNetwork").textContent = "onyx-1";
+      $("commandNetwork").textContent = CHAIN_ID;
       renderRegistry();
       renderRecentAttestations();
     } catch (error) {

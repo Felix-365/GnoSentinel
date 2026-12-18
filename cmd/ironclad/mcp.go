@@ -43,9 +43,9 @@ type mcpConfig struct {
 
 func runMCP(args []string) {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
-	rpcURL := fs.String("remote", "https://rpc.onyx.testnets.gno.land:443", "Default Gno RPC URL for remote vm/qfile and attestation queries")
-	realm := fs.String("realm", "gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad", "Default GnoSentinel V1 registry realm path (legacy realm identifier)")
-	chainID := fs.String("chain-id", "onyx-1", "Default Gno chain ID for attestation digest calculation")
+	rpcURL := fs.String("remote", "https://rpc.gno.land:443", "Default Gno RPC URL for remote vm/qfile and attestation queries")
+	realm := fs.String("realm", "gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad", "Default GnoSentinel V1 registry realm path")
+	chainID := fs.String("chain-id", "gnoland-1", "Default Gno chain ID for attestation digest calculation")
 	allowLoopback := fs.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	_ = fs.Parse(args)
 
@@ -122,7 +122,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 								"source":   map[string]any{"type": "string", "description": "Gno contract source code (.gno)"},
 								"filename": map[string]any{"type": "string", "description": "Virtual filename (default: contract.gno)"},
 								"target":   map[string]any{"type": "string", "description": "Canonical package path label (default: gno.land/r/sandbox/contract)"},
-								"chainId":  map[string]any{"type": "string", "description": "Chain ID for AttestationDigest (default: onyx-1)"},
+								"chainId":  map[string]any{"type": "string", "description": "Chain ID for AttestationDigest (default: gnoland-1)"},
 							},
 							"required": []string{"source"},
 						},
@@ -135,7 +135,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 							"properties": map[string]any{
 								"pkgPath": map[string]any{"type": "string", "description": "Live Gno package/realm path (e.g. gno.land/r/gnoland/blog)"},
 								"rpcUrl":  map[string]any{"type": "string", "description": "Optional Gno RPC URL override"},
-								"chainId": map[string]any{"type": "string", "description": "Optional chain ID override (default: onyx-1)"},
+								"chainId": map[string]any{"type": "string", "description": "Optional chain ID override (default: gnoland-1)"},
 							},
 							"required": []string{"pkgPath"},
 						},
@@ -149,7 +149,7 @@ func handleMCPRequest(ctx context.Context, req mcpRequest, cfg mcpConfig) mcpRes
 								"pkgPath":       map[string]any{"type": "string", "description": "Live Gno package/realm path to verify"},
 								"rpcUrl":        map[string]any{"type": "string", "description": "Optional Gno RPC URL override"},
 								"ironcladRealm": map[string]any{"type": "string", "description": "Legacy-compatible JSON field for an optional registry realm override"},
-								"chainId":       map[string]any{"type": "string", "description": "Optional chain ID override (default: onyx-1)"},
+								"chainId":       map[string]any{"type": "string", "description": "Optional chain ID override (default: gnoland-1)"},
 							},
 							"required": []string{"pkgPath"},
 						},

@@ -212,7 +212,7 @@ function createHarness(options = {}) {
         remoteAPIRequests++;
         return response(scanResult("gno.land/r/test/remote"));
       }
-      if (requestURL.startsWith("https://rpc.onyx.testnets.gno.land:443/")) {
+      if (requestURL.startsWith("https://rpc.gno.land:443/")) {
         rpcRequests++;
         if (registryData) {
           const url = new URL(requestURL);
@@ -352,7 +352,7 @@ test("legacy WASM globals remain supported", async () => {
 test("an absent HTTP scan endpoint falls back to WASM", async () => {
   const app = createHarness();
   await settleBootstrap();
-  app.sourceResponse = response({ error: "not found" }, 404);
+  app.sourceResponse = response({}, 404);
   app.elements.get("sourceEditor").value = "package test";
 
   await app.elements.get("runScannerBtn").trigger("click");
@@ -391,7 +391,7 @@ test("remote scans reject non-approved RPC hosts before making requests", async 
   assert.equal(app.remoteAPIRequests, 0);
   assert.equal(app.rpcRequests, before);
   assert.equal(app.elements.get("verdictTitle").textContent, "Remote scan failed");
-  assert.match(app.elements.get("verdictMeta").textContent, /official Onyx-1/);
+  assert.match(app.elements.get("verdictMeta").textContent, /official Gno.land mainnet/);
 });
 
 test("V1-incompatible findings are not sent to Adena", async () => {

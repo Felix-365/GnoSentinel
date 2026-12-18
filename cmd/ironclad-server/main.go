@@ -31,8 +31,8 @@ const (
 
 func main() {
 	listen := flag.String("listen", defaultListenAddress(), "HTTP listen address")
-	defaultRPC := flag.String("rpc", "https://rpc.onyx.testnets.gno.land:443", "Default Gno RPC URL")
-	attestRealm := flag.String("realm", "", "Deployed GnoSentinel V1 attestation realm path (legacy realm identifier)")
+	defaultRPC := flag.String("rpc", "https://rpc.gno.land:443", "Default Gno RPC URL")
+	attestRealm := flag.String("realm", "gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad", "GnoSentinel V1 attestation realm path")
 	webDir := flag.String("web", "web", "Static web directory")
 	allowLoopback := flag.Bool("allow-loopback-rpc", false, "Allow explicitly approved HTTP/HTTPS loopback RPC destinations for local development")
 	flag.Parse()
@@ -71,6 +71,8 @@ func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy
 	}
 
 	mux := http.NewServeMux()
+	mux.Handle("POST /api/deployment/simulate", newDeploymentSimulationHandler(defaultRPC))
+	mux.Handle("GET /api/deployment/package", newDeploymentPackageHandler())
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":      true,
@@ -111,7 +113,7 @@ func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy
 			return
 		}
 		if req.ChainID == "" {
-			req.ChainID = "onyx-1"
+			req.ChainID = "gnoland-1"
 		}
 		req.ChainID = strings.TrimSpace(req.ChainID)
 		if !validChainID(req.ChainID) {
@@ -140,7 +142,7 @@ func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy
 			req.RPC = defaultRPC
 		}
 		if req.ChainID == "" {
-			req.ChainID = "onyx-1"
+			req.ChainID = "gnoland-1"
 		}
 		req.RPC = strings.TrimSpace(req.RPC)
 		req.PkgPath = strings.TrimSpace(req.PkgPath)
@@ -221,7 +223,7 @@ func newHandler(defaultRPC, attestRealm, webDir string, policy *rpcpolicy.Policy
 			return
 		}
 		if req.ChainID == "" {
-			req.ChainID = "onyx-1"
+			req.ChainID = "gnoland-1"
 		}
 		req.RPC = strings.TrimSpace(req.RPC)
 		req.Realm = strings.TrimSpace(req.Realm)

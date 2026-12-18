@@ -8,7 +8,7 @@ Some legacy identifiers remain deliberately stable for compatibility with the de
 
 - **Static analyzer:** 17 Gno security and lint detectors plus `PARSE-ERR`; findings include severity, source location, confidence, evidence, and remediation guidance.
 - **Interfaces:** Go CLI (`scan`, `verify`, `rules`, `mcp`), HTTP API, and Go WASM browser analyzer use the same analyzer package.
-- **Remote reads:** CLI and server fetch public source using the SSRF-hardened `pkg/rpcpolicy` boundary. The browser only connects directly to the configured Onyx-1 RPC hostname.
+- **Remote reads:** CLI and server fetch public source using the SSRF-hardened `pkg/rpcpolicy` boundary. The browser only connects directly to the configured Gno.land mainnet RPC hostname.
 - **Reports:** terminal, JSON, Markdown, and SARIF 2.1.0 output. Source hashes are computed from sorted filenames and exact source contents; report digests preserve the V1 findings representation.
 - **Integrations:** stdio MCP tools, a composite GitHub Action, optional Adena transactions, and a Gno.land V1 registry/verifier.
 - **Browser UI:** scanner, command center, educational source-level exploit examples, registry, wallet, and rules views. The exploit lab is not a runtime exploit simulator.
@@ -46,12 +46,12 @@ Build the branded binaries from the repository root, then start the server:
 
 ```powershell
 make build
-./bin/gnosentinel-server -listen 127.0.0.1:8502 -web web -rpc https://rpc.onyx.testnets.gno.land:443 -realm gno.land/r/g1zt8w45ecxhlsdse7hd5gwr6xzcaxy9zsej6hl2/ironclad
+./bin/gnosentinel-server -listen 127.0.0.1:8502 -web web -rpc https://rpc.gno.land:443 -realm gno.land/r/g19a2ngt2d6stgcrpcwc99k5kdnlrt63aa4luv6s/ironclad
 ```
 
-Open `http://127.0.0.1:8502`. Serving the frontend from the Go server keeps API requests same-origin. Localhost origins are also allowed for development; if a separate dev server calls this API, proxy its `/api` requests to this server and configure any additional exact origin with `GNOSENTINEL_ALLOWED_ORIGINS` (comma-separated, no wildcard). Adena is optional for scanning and verification; it is required only for wallet transactions and must be connected to `onyx-1`.
+Open `http://127.0.0.1:8502`. Serving the frontend from the Go server keeps API requests same-origin. Localhost origins are also allowed for development; if a separate dev server calls this API, proxy its `/api` requests to this server and configure any additional exact origin with `GNOSENTINEL_ALLOWED_ORIGINS` (comma-separated, no wildcard). Adena is optional for scanning and verification; it is required only for wallet transactions and must be connected to `gnoland-1`.
 
-The default server binds to loopback. Do not expose it publicly without separately configuring and reviewing network access. The HTTP server bounds request bodies, JSON responses, concurrent requests, and request time; the RPC policy adds DNS pinning, redirect rejection, per-request timeouts, and response limits. The browser's direct RPC path is restricted to `rpc.onyx.testnets.gno.land` over HTTPS. If the HTTP API is unavailable, source scans can fall back to WASM; API validation and server errors are shown rather than retried through WASM.
+The default server binds to loopback. Do not expose it publicly without separately configuring and reviewing network access. The HTTP server bounds request bodies, JSON responses, concurrent requests, and request time; the RPC policy adds DNS pinning, redirect rejection, per-request timeouts, and response limits. The browser's direct RPC path is restricted to `rpc.gno.land` over HTTPS. If the HTTP API is unavailable, source scans can fall back to WASM; API validation and server errors are shown rather than retried through WASM.
 
 ## CLI and developer integrations
 
@@ -60,7 +60,7 @@ The default server binds to loopback. Do not expose it publicly without separate
 ./bin/gnosentinel scan -pkg gno.land/r/example/realm ./path/to/realm
 ./bin/gnosentinel scan -format json ./path/to/realm
 ./bin/gnosentinel scan -format sarif ./path/to/realm
-./bin/gnosentinel scan -remote https://rpc.onyx.testnets.gno.land:443 gno.land/r/example/realm
+./bin/gnosentinel scan -remote https://rpc.gno.land:443 gno.land/r/example/realm
 ./bin/gnosentinel verify gno.land/r/example/realm
 ./bin/gnosentinel mcp
 ```
@@ -84,7 +84,7 @@ There is no server-side database. Recent scan summaries are stored in browser lo
 ## Demo walkthrough
 
 1. Start the local server with the command above and open the UI.
-2. Connect Adena if demonstrating wallet status; confirm the selected chain is `onyx-1`. Scanning does not require a wallet.
+2. Connect Adena if demonstrating wallet status; confirm the selected chain is `gnoland-1`. Scanning does not require a wallet.
 3. In **Security Scanner**, submit a Gno source package and run analysis. Inspect findings and remediation text.
 4. Change the source or target and rerun. The old result is invalidated; exports and publishing stay disabled until a current scan completes.
 5. Export the displayed scan as JSON and SARIF.
